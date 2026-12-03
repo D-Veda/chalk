@@ -4,6 +4,7 @@
 //   node serve.mjs [项目]     服务没在跑就先在后台启动，再用浏览器打开首页（写了项目就打开那个项目）
 //   node serve.mjs stop       关掉服务
 //   node serve.mjs run        在前台运行（看日志、调试用）
+//   node serve.mjs sweep [天]  清掉 Chalk 留下的 headless 会话日志（默认 7 天前，加 --dry 只列不删）
 // 每个学习项目在数据目录下的 <项目>/ 里：topic.json 是项目本身，data/qa/ 是问答（一问一个 JSON 文件），
 // files/ 是页面上的 AI 存下的资料。
 // 页面里提问，走这台电脑上 Claude Code 的登录（claude -p），花的是它的额度。
@@ -53,6 +54,8 @@ const OLD_APPS = ['vibe-learning', 'visual-learning'];
 const CODE = String(Math.max(...['serve.mjs', 'render.mjs'].map((f) => fs.statSync(path.join(HERE, f)).mtimeMs)));
 
 const COLS = ['qa'];
+// 同一个项目同时只回答一个问题（开题不算）：两个进程抢同一个 files/ 和页面状态会很乱
+const ANSWERING = new Set();
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const MAX_BODY = 1 << 20;
 const MAX_FILE = 512 * 1024;
@@ -63,6 +66,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cmd = process.argv[2] ?? '';
 if (cmd === 'run') serve();
 else if (cmd === 'stop') await stop();
+else if (cmd === 'sweep') await sweep(process.argv[3], process.argv.includes('--dry'));
 else await open(cmd);
 
 // ---------- 命令 ----------
@@ -128,6 +132,48 @@ async function stop(quiet) {
   try { process.kill(st.pid); } catch { /* 已经退出 */ }
   for (let i = 0; i < 30 && (await status()); i++) await sleep(100);
   if (!quiet) console.log('服务已关闭。');
+}
+
+// 清理 Chalk 留下的 headless 会话日志：~/.dsh/sessions 里路径带 .chalk 的目录
+function dirSize(p) {
+  let s = 0;
+  try {
+    for (const e of fs.readdirSync(p, { withFileTypes: true })) {
+      const q = path.join(p, e.name);
+      s += e.isDirectory() ? dirSize(q) : fs.statSync(q).size;
+    }
+  } catch { /* 读不了就不算 */ }
+  return s;
+}
+async function sweep(daysArg, dry) {
+  const days = Number(daysArg) || 7;
+  const root = path.join(os.homedir(), '.dsh', 'sessions');
+  let dirs = [];
+  try {
+    dirs = fs.readdirSync(root, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name.includes('.chalk'))
+      .map((e) => e.name);
+  } catch {
+    console.log('没有这个目录：' + root);
+    return;
+  }
+  const cut = Date.now() - days * 86400000;
+  let n = 0;
+  let freed = 0;
+  for (const d of dirs) {
+    const p = path.join(root, d);
+    let m = 0;
+    try { m = fs.statSync(p).mtimeMs; } catch { continue; }
+    if (m > cut) continue;
+    const size = dirSize(p);
+    if (dry) console.log('会删 ' + d + '（' + Math.round(size / 1024) + ' KB）');
+    else {
+      try { fs.rmSync(p, { recursive: true, force: true }); } catch { continue; }
+    }
+    n++;
+    freed += size;
+  }
+  console.log((dry ? '会删 ' : '删了 ') + n + ' 个会话目录，约 ' + (freed / 1048576).toFixed(1) + ' MB（' + days + ' 天前的）');
 }
 
 // ---------- 服务 ----------
@@ -662,6 +708,11 @@ async function ask(req, res, dir) {
   if (body === undefined) return;
   const turns = Array.isArray(body?.turns) ? body.turns.filter((t) => t && typeof t.content === 'string') : [];
   if (!turns.length) return json(res, 400, { error: 'turns' });
+  if (ANSWERING.has(dir)) {
+    res.writeHead(409, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ error: 'busy' }) + '\n');
+    return;
+  }
   const useTools = body.tools !== false;
   if (useTools) fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
 
@@ -675,6 +726,8 @@ async function ask(req, res, dir) {
     // 它去查资料了：告诉页面在查什么；之前说的话作废，回答以查完之后的为准
     onStatus: (s) => send({ status: s, reset: true }),
   });
+  ANSWERING.add(dir);
+  run.done.finally(() => ANSWERING.delete(dir));
   // 学习者点了「停止」或关了页面
   res.on('close', () => run.kill());
   const r = await run.done;

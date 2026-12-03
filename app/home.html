@@ -252,6 +252,24 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   }
   render();
 
+  // 每 3 秒问一次服务：在 DSH 里新建的项目、新冒出来的复习项，开着的首页不用刷新就能看到
+  let homeSig = JSON.stringify([data.topics, data.models, data.review]);
+  async function poll() {
+    if (location.protocol === 'file:') return;
+    try {
+      const r = await fetch('/api/home', { cache: 'no-store' });
+      if (!r.ok) return;
+      const next = await r.json();
+      const sig = JSON.stringify([next.topics, next.models, next.review]);
+      if (sig === homeSig) return;
+      homeSig = sig;
+      data = { ...data, ...next };
+      render();
+      if (!data.course) renderModels();
+    } catch { /* 连不上就等下一轮 */ }
+  }
+  setInterval(poll, 3000);
+
   // 思维模型：图和学习页里一样清理（去掉脚本和外部资源，链接只留图里自己的 #id），再给每张图里的 id 加前缀，几张图都叫 arrow 也不会串
   const SVG_NS = 'http://www.w3.org/2000/svg';
   if (window.DOMPurify) {

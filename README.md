@@ -22,7 +22,14 @@
 
 ## 安装
 
-在 PowerShell 里，进到这个仓库目录：
+先拿到代码（或者直接下载 zip 解压）：
+
+```powershell
+git clone https://github.com/D-Veda/chalk.git
+cd chalk
+```
+
+然后在 PowerShell 里运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1

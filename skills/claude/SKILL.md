@@ -15,12 +15,14 @@ description: 打开 Chalk：一个在本机网页里学东西的小程序，问�
 (Invoke-RestMethod -Uri 'http://127.0.0.1:4178/__vl' -TimeoutSec 2).app
 ```
 
-有回应就 `Start-Process 'http://127.0.0.1:4178/'`；没有就：
+有回应就 `Start-Process 'http://127.0.0.1:4178/'`；没有就（在你自己的终端里可以起）：
 
 ```powershell
 $VL = "$env:USERPROFILE\.dsh\skills\chalk"
 Start-Process -FilePath 'node' -ArgumentList @("`"$VL\serve.mjs`"")
 ```
+
+起不来就让他双击桌面上的「Chalk」：服务要写 `%USERPROFILE%\.chalk\`，权限不对时从终端起会失败。
 
 ## 我想学 X
 

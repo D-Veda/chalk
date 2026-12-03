@@ -17,7 +17,7 @@ description: 打开 Chalk：一个在本机网页里学东西的小程序，问�
 - 想换成 Claude Code（要先 `claude` 登录）：数据目录的 `backend.json` 里写 `{"backend":"claude"}`。
 - 数据目录 `%USERPROFILE%\.chalk\` 和程序目录分开，更新、重装都不动学习记录。
 
-**权限**：服务要往 `%USERPROFILE%\.chalk\` 写，也要能起 `dsh` 进程。被沙箱拒绝时用一次完全访问权限重跑同一条命令，并说一句「要在本机起这个学习服务，需要你同意一次权限」。
+**权限**：这个 skill 本身只发本机 HTTP 请求，不写文件——服务跑不跑、写不写 `%USERPROFILE%\.chalk\` 是服务的事，不是这次命令的事。所以**不要替用户起服务**（见下）。
 
 ## 打开
 
@@ -33,12 +33,12 @@ description: 打开 Chalk：一个在本机网页里学东西的小程序，问�
 Start-Process 'http://127.0.0.1:4178/'
 ```
 
-没有就起服务（后台开服务、打开首页、自己退出）：
+**没回应的话，不要自己起服务。** 服务要写 `%USERPROFILE%\.chalk\`，还自己再起 `dsh headless` 子进程；从这边启动的服务会继承会话的沙箱和进程生命周期，经常起得来写不进去，或者关掉会话就没了。告诉他二选一，然后等他回话：
 
-```powershell
-$VL = '<这个 skill 的目录>'
-Start-Process -FilePath 'node' -ArgumentList @("`"$VL\serve.mjs`"")
-```
+- 双击桌面上的「Chalk」（最稳）；
+- 或者在他自己的终端里跑 `node "$VL\serve.mjs"`（`$VL` 是 `%USERPROFILE%\.dsh\skills\chalk`）。
+
+装的时候如果加过 `-AutoStart`，登录后服务一直是起着的，这一步通常不用做。
 
 起好告诉他一句：首页在浏览器里开好了。他第一次用、或者问怎么用，照下面「怎么用」讲。
 

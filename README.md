@@ -57,6 +57,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 | `-Profile <json 路径>` | 用你自己的画像文件 |
 | `-SkipDshConfig` | 不动 `~/.dsh/profiles/headless/cordis.patch.yml` |
 | `-SkipCopilot` / `-Claude` | 不装 Copilot skill / 额外装 Claude Code skill |
+| `-AutoStart` | 登录时自启服务（网页和 AI 助手就都只当客户端，谁都不用管起服务） |
 | `-NoShortcut` / `-NoOpen` | 不建快捷方式 / 装完不打开页面 |
 | `-Destination`、`-DataDir` | 换安装位置和数据目录（测试用） |
 
@@ -130,6 +131,16 @@ install.ps1          安装 / 更新
 - 学习记录：`%USERPROFILE%\.chalk\<项目>\`（`topic.json`、`data/qa/*.json`、`files/`）。
 - 删掉的项目挪进 `_deleted/`，不真删。
 - 卸载：`node "$env:USERPROFILE\.dsh\skills\chalk\serve.mjs" stop`，删掉 skill 目录、桌面快捷方式；数据目录要不要删问你。
+
+## 页面和 AI 助手混着用
+
+推荐的分工：**服务由系统拥有，两个入口都只当客户端。**
+
+- 装的时候加 `-AutoStart`：登录时自动起一次 `node serve.mjs run`，之后网页、DSH、Copilot 谁连上都行，谁都不用负责起服务。
+- 网页是唯一的学习界面：看图、选段追问、复述、概念图、今天复习都在页面上。
+- AI 助手只做三件事：确认服务在跑（`GET /__vl`）、用一句话建项目（`POST /api/new`）、把页面开到你问的那一题。
+- **DSH 里不要让助手去起服务**：它会继承会话的沙箱和进程生命周期，经常起得来写不进数据、或者会话一关就没了。没在跑就双击桌面图标（或者在你自己的终端里跑）。
+- 两边共用同一份程序、同一个数据目录 `%USERPROFILE%\.chalk\`，不存在两套记录。
 
 ## 排错
 

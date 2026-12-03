@@ -18,6 +18,7 @@ param(
   [switch]$SkipDshConfig,
   [switch]$SkipCopilot,
   [switch]$Claude,
+  [switch]$AutoStart,
   [switch]$NoShortcut,
   [switch]$NoOpen
 )
@@ -137,6 +138,26 @@ if (-not $NoShortcut) {
     Say "桌面快捷方式：$lnk"
   } catch {
     Say "桌面快捷方式没做成（不影响使用）：$($_.Exception.Message)"
+  }
+}
+
+# ---------- 登录自启：服务常驻，网页和 AI 会话都只当客户端 ----------
+if ($AutoStart) {
+  try {
+    $startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
+    New-Item -ItemType Directory -Force -Path $startup | Out-Null
+    $lnk2 = Join-Path $startup 'Chalk.lnk'
+    $sh2 = New-Object -ComObject WScript.Shell
+    $s2 = $sh2.CreateShortcut($lnk2)
+    $s2.TargetPath = $Node
+    $s2.Arguments = '"' + $serve + '" run'
+    $s2.WorkingDirectory = $Destination
+    $s2.WindowStyle = 7
+    $s2.Description = 'Chalk 服务（登录时自启，127.0.0.1:4178）'
+    $s2.Save()
+    Say "登录自启：$lnk2（不想开机就起，删掉它，或用 -AutoStart:`$false 重装）"
+  } catch {
+    Say "登录自启没做成（不影响使用）：$($_.Exception.Message)"
   }
 }
 

@@ -21,12 +21,14 @@ description: 打开 Chalk：一个在本机网页里学东西的小程序，问�
 Start-Process 'http://127.0.0.1:4178/'
 ```
 
-没有就起服务：
+没有就起服务（你这边的终端没有 DSH 那层沙箱，可以起）：
 
 ```powershell
 $VL = "$env:USERPROFILE\.dsh\skills\chalk"
 Start-Process -FilePath 'node' -ArgumentList @("`"$VL\serve.mjs`"")
 ```
+
+起不来就让他双击桌面上的「Chalk」——服务要写 `%USERPROFILE%\.chalk\`，权限不对时从终端起会失败。装的时候加过 `-AutoStart` 的话，服务本来就一直在跑。
 
 ## 我想学 X
 

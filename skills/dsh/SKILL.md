@@ -143,14 +143,16 @@ DeepSeek 输出上限比 Opus 小：服务把「写短一点」写进了给它�
 
 ## 卸载
 
+在仓库目录里跑（先加 `-Dry` 看会删什么）：
+
 ```powershell
-node "$VL\serve.mjs" stop
-Remove-Item "$VL" -Recurse -Force
-Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Chalk.lnk') -ErrorAction SilentlyContinue
+powershell -ExecutionPolicy Bypass -File .\<仓库目录>\uninstall.ps1 -Dry
+powershell -ExecutionPolicy Bypass -File .\<仓库目录>\uninstall.ps1
 ```
 
-学习记录在 `%USERPROFILE%\.chalk\`，要不要删问他。
+默认保留学习记录（`%USERPROFILE%\.chalk\`）；要全清就加 `-DeleteData`。
 
+仓库不在手边时手动三步：`node "$VL\serve.mjs" stop`、删掉 `$VL` 目录、删掉桌面 `Chalk.lnk` 和 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Chalk.lnk`；再提醒他 `~/.dsh/profiles/headless/cordis.patch.yml` 里 Chalk 加的那几行可以删。
 ## 改它
 
 想改页面、回答的样子：在 `$VL` 里开一个会话，先读 `AGENTS.md`。回答格式在 `answer-spec.md`，开题在 `topic-spec.md`，数据结构在 `schema.md`。

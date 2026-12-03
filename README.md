@@ -130,7 +130,17 @@ install.ps1          安装 / 更新
 
 - 学习记录：`%USERPROFILE%\.chalk\<项目>\`（`topic.json`、`data/qa/*.json`、`files/`）。
 - 删掉的项目挪进 `_deleted/`，不真删。
-- 卸载：`node "$env:USERPROFILE\.dsh\skills\chalk\serve.mjs" stop`，删掉 skill 目录、桌面快捷方式；数据目录要不要删问你。
+## 卸载
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -Dry     # 先看会删什么
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1          # 真删，保留学习记录
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -DeleteData   # 连学习记录一起删
+```
+
+它会反向清掉 `install.ps1` 动过的每一处：停服务、删 skill 目录、Copilot / Claude skill、桌面和登录自启快捷方式、DSH headless profile 里加的那几行（清完是合法的 `[]`）、Chalk 留下的会话日志（只删名字里带 `.chalk` 的）。清完自己验一遍，有残留就列出来并返回非零。
+
+默认**保留学习记录**（`%USERPROFILE%\.chalk\`）；要一起删加 `-DeleteData`。会话日志想留着加 `-KeepSessions`。
 
 ## 页面和 AI 助手混着用
 

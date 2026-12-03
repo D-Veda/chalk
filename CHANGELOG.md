@@ -4,6 +4,7 @@
 
 - 双击桌面图标不再弹黑框：快捷方式改成 `wscript` + 隐藏启动器 `chalk.vbs`（窗口样式 0），登录自启同样走它。
 - 服务加 `uncaughtException` / `unhandledRejection` 兜底：之前一个请求出错能把整个服务带走，而且什么都不留。
+- 新增 `uninstall.ps1`：反向清掉 install 动过的每一处（服务、skill 目录、两个 skill、两个快捷方式、headless profile 里加的行、会话日志），清完自验；默认保留学习记录，`-DeleteData` 才连记录一起删，`-Dry` 只预演。
 
 ## 0.0.3 — 2026-12-04
 

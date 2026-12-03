@@ -1,0 +1,155 @@
+# Vibe Learning：Windows 安装 / 更新
+#
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile embedded-driver
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Source D:\下载\vibe-learning
+#
+# 做五件事：把 app/ 装成 skill（同时是程序本体）、准备数据目录和学习者画像、
+# 给 DSH 的 headless profile 打开存储凭据、装 Copilot 的个人 skill、在桌面放快捷方式。
+# 再运行一次就是更新：程序覆盖，学习记录（%USERPROFILE%\.vibe-learning\）不动。
+
+[CmdletBinding()]
+param(
+  [string]$Source = $PSScriptRoot,
+  [string]$Destination = (Join-Path $env:USERPROFILE '.dsh\skills\vibe-learning'),
+  [string]$DataDir = (Join-Path $env:USERPROFILE '.vibe-learning'),
+  [string]$Profile = 'default',
+  [string]$Node,
+  [switch]$SkipDshConfig,
+  [switch]$SkipCopilot,
+  [switch]$Claude,
+  [switch]$NoShortcut,
+  [switch]$NoOpen
+)
+
+$ErrorActionPreference = 'Stop'
+function Say($m) { Write-Host $m }
+
+# ---------- node ----------
+if (-not $Node) {
+  $cmd = Get-Command node.exe -ErrorAction SilentlyContinue
+  if ($cmd) { $Node = $cmd.Source }
+  elseif (Test-Path (Join-Path $env:ProgramFiles 'nodejs\node.exe')) { $Node = Join-Path $env:ProgramFiles 'nodejs\node.exe' }
+}
+if (-not $Node -or -not (Test-Path $Node)) {
+  throw '没找到 node。先装 Node.js 18 以上（https://nodejs.org），装好重开一个终端再运行这个脚本。'
+}
+Say "Node：$Node"
+
+$Source = (Resolve-Path $Source).Path
+$appDir = Join-Path $Source 'app'
+if (-not (Test-Path (Join-Path $appDir 'serve.mjs'))) {
+  throw "在 $Source 下没找到 app\serve.mjs。这个脚本要在仓库根目录运行。"
+}
+
+# ---------- 程序 ----------
+$Destination = [System.IO.Path]::GetFullPath($Destination)
+Say "复制程序：$appDir → $Destination"
+New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+Get-ChildItem -LiteralPath $appDir -Force | ForEach-Object {
+  Copy-Item -LiteralPath $_.FullName -Destination $Destination -Recurse -Force
+}
+# skill 说明放在 skill 根目录（DSH 读的是这里的 SKILL.md）
+Copy-Item (Join-Path $Source 'skills\dsh\SKILL.md') (Join-Path $Destination 'SKILL.md') -Force
+# 学习路线之类的参考资料也跟着走，SKILL.md 里按 $VL\references\ 找
+$refSrc = Join-Path $Source 'references'
+if (Test-Path $refSrc) {
+  Copy-Item $refSrc (Join-Path $Destination 'references') -Recurse -Force
+}
+$serve = Join-Path $Destination 'serve.mjs'
+if (-not (Test-Path $serve)) { throw "装完没找到 $serve。" }
+
+# ---------- 数据目录和学习者画像 ----------
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+$profilePath = Join-Path $DataDir 'profile.json'
+if (Test-Path $profilePath) {
+  Say "学习者画像已经有，不动：$profilePath"
+} else {
+  $candidate = Join-Path $Source "profiles\$Profile.json"
+  if (-not (Test-Path $candidate)) { $candidate = $Profile }
+  if (-not (Test-Path $candidate)) {
+    $names = (Get-ChildItem (Join-Path $Source 'profiles') -Filter *.json | ForEach-Object { $_.BaseName }) -join '、'
+    throw "没有这份画像：$Profile。仓库里有的：$names；也可以直接给一个 .json 的路径。"
+  }
+  Copy-Item $candidate $profilePath
+  Say "写好学习者画像（$([System.IO.Path]::GetFileNameWithoutExtension($candidate))）：$profilePath"
+}
+
+# ---------- DSH：headless profile 要能读到存储的登录凭据，思考强度也别拉满 ----------
+if (-not $SkipDshConfig) {
+  $patchDir = Join-Path $env:USERPROFILE '.dsh\profiles\headless'
+  $patch = Join-Path $patchDir 'cordis.patch.yml'
+  New-Item -ItemType Directory -Force -Path $patchDir | Out-Null
+  $text = if (Test-Path $patch) { Get-Content $patch -Raw } else { '' }
+  $body = ($text -replace '(?m)^\s*\[\]\s*$', '').TrimEnd()
+
+  $need = @('credentials', 'authorization', 'deepseek-account')
+  $missing = @()
+  foreach ($id in $need) {
+    if ($body -notmatch "(?m)^\s*-\s*id:\s*$id\s*$") { $missing += $id }
+  }
+  $add = ''
+  if ($missing.Count) {
+    $add += "`n# Vibe Learning：headless 要用本机已登录的账号，打开存储凭据（要撤销就删掉这几行）`n"
+    foreach ($id in $missing) { $add += "- id: $id`n  disabled: false`n" }
+  }
+  # deepseek-flash 默认思考档太能想（一个回答几万 token）；high 快得多，画图够用
+  if ($body -notmatch '(?m)^\s*-\s*id:\s*agent-default-model\s*$') {
+    $add += "`n# Vibe Learning：学习页的问答不需要拉满思考（deepseek-flash 支持 low / high / max）`n"
+    $add += "- id: agent-default-model`n  name: '@deepseek-ai/dsh-agent-default-model'`n  config:`n    provider: deepseek-official`n    model: deepseek-flash`n    reasoningEffort: high`n"
+  }
+  if ($add) {
+    Set-Content -Path $patch -Value ($body + "`n" + $add) -Encoding utf8
+    Say "写好 DSH headless 配置：$patch"
+  } else {
+    Say "DSH headless 配置已经就绪，不动：$patch"
+  }
+}
+
+# ---------- Copilot / Claude Code 的 skill ----------
+if (-not $SkipCopilot) {
+  $cp = Join-Path $env:USERPROFILE '.copilot\skills\vibe-learning'
+  New-Item -ItemType Directory -Force -Path $cp | Out-Null
+  Copy-Item (Join-Path $Source 'skills\copilot\SKILL.md') (Join-Path $cp 'SKILL.md') -Force
+  Say "Copilot 个人 skill：$cp\SKILL.md"
+}
+if ($Claude) {
+  $cl = Join-Path $env:USERPROFILE '.claude\skills\vibe-learning'
+  New-Item -ItemType Directory -Force -Path $cl | Out-Null
+  Copy-Item (Join-Path $Source 'skills\claude\SKILL.md') (Join-Path $cl 'SKILL.md') -Force
+  Say "Claude Code skill：$cl\SKILL.md"
+}
+
+# ---------- 桌面快捷方式 ----------
+if (-not $NoShortcut) {
+  try {
+    $desktop = [Environment]::GetFolderPath('Desktop')
+    $lnk = Join-Path $desktop 'Vibe Learning.lnk'
+    $sh = New-Object -ComObject WScript.Shell
+    $s = $sh.CreateShortcut($lnk)
+    $s.TargetPath = $Node
+    $s.Arguments = '"' + $serve + '"'
+    $s.WorkingDirectory = $Destination
+    $s.WindowStyle = 7
+    $s.Description = 'Vibe Learning：问一句，AI 边讲边画一张图讲给你听'
+    $s.Save()
+    Say "桌面快捷方式：$lnk"
+  } catch {
+    Say "桌面快捷方式没做成（不影响使用）：$($_.Exception.Message)"
+  }
+}
+
+# ---------- 开起来 ----------
+if (-not $NoOpen) {
+  Say '打开学习页……'
+  Start-Process -FilePath $Node -ArgumentList @("`"$serve`"") | Out-Null
+}
+
+Say ''
+Say '装好了。以后这么用：'
+Say '  · 打开：双击桌面上的「Vibe Learning」，浏览器里就是学习页。'
+Say '  · 学：首页写一句想学的东西，按回车。AI 边讲边画图，有先后的事可以一页页翻。'
+Say '  · 追问：哪段没看懂，用鼠标选中它，点「问 AI」。'
+Say '  · 复述：鼠标移到回答上，点右上角的复述图标，用自己的话讲一遍，看自己懂没懂。'
+Say '  · 学习记录在 %USERPROFILE%\.vibe-learning\，只在这台电脑上。'
+Say '  · 回答默认用本机的 DeepSeek Harness；想换回 Claude Code，见 README「换成别的 AI」。'

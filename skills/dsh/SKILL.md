@@ -1,0 +1,146 @@
+---
+name: vibe-learning
+description: 打开 Vibe Learning：一个在本机网页里学东西的小程序，问一句，AI 边讲边画一张图讲给你听，图可以一页页翻。用户说「/vibe-learning」「打开 Vibe Learning」「打开学习页」「我想学 X」「用 Vibe Learning 学 X」「我该学什么」「Vibe Learning 怎么用」「更新 Vibe Learning」「让 Vibe Learning 能读我电脑上的文件」「Vibe Learning 打不开 / 报错」「卸载 Vibe Learning」时使用。
+---
+
+# Vibe Learning
+
+这个 skill 所在的文件夹就是整个程序，下面记作 `$VL`。学是在浏览器的网页里学，这边只负责打开、开项目、排错。跟用户说话用中文、大白话，除非他问，不讲技术细节。
+
+```
+浏览器里的学习页  ⇄  serve.mjs（本机服务，127.0.0.1:4178）  ⇄  dsh headless（本机已登录的 DeepSeek Harness）
+                        │
+                 %USERPROFILE%\.vibe-learning\<项目>\：topic.json、data/qa/、files/
+```
+
+- **默认后端是 DeepSeek Harness**：每次提问起一个一次性的 `dsh headless` 进程，用本机已登录的账号，不用另外配 API key。
+- 想换成 Claude Code（要先 `claude` 登录）：数据目录的 `backend.json` 里写 `{"backend":"claude"}`。
+- 数据目录 `%USERPROFILE%\.vibe-learning\` 和程序目录分开，更新、重装都不动学习记录。
+
+**权限**：服务要往 `%USERPROFILE%\.vibe-learning\` 写，也要能起 `dsh` 进程。被沙箱拒绝时用一次完全访问权限重跑同一条命令，并说一句「要在本机起这个学习服务，需要你同意一次权限」。
+
+## 打开
+
+先看服务在不在跑：
+
+```powershell
+(Invoke-RestMethod -Uri 'http://127.0.0.1:4178/__vl' -TimeoutSec 2).app
+```
+
+有回应（`vibe-learning`）就开页面：
+
+```powershell
+Start-Process 'http://127.0.0.1:4178/'
+```
+
+没有就起服务（后台开服务、打开首页、自己退出）：
+
+```powershell
+$VL = '<这个 skill 的目录>'
+Start-Process -FilePath 'node' -ArgumentList @("`"$VL\serve.mjs`"")
+```
+
+起好告诉他一句：首页在浏览器里开好了。他第一次用、或者问怎么用，照下面「怎么用」讲。
+
+## 我想学 X
+
+1. 照上面把服务开起来，确认 `__vl` 有回应。
+2. 给他开一个项目，`$q` 换成他的原话：
+
+```powershell
+$q = '他的原话'
+$body = @{ q = $q } | ConvertTo-Json -Compress
+$r = Invoke-RestMethod -Uri 'http://127.0.0.1:4178/api/new' -Method Post `
+  -ContentType 'application/json; charset=utf-8' `
+  -Headers @{ Origin = 'http://127.0.0.1:4178' } `
+  -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+Start-Process ("http://127.0.0.1:4178/" + $r.slug + "/?ask=" + [uri]::EscapeDataString($q))
+```
+
+3. 页面会自己开始回答这句话。告诉他回答在浏览器里，一个回答通常 1 到 3 分钟。
+
+**他还没想好学什么时**：先读 `%USERPROFILE%\.vibe-learning\profile.json` 看他的画像。如果是嵌入式方向，读 `$VL\references\embedded-track.md`（按「挑顺序的办法」）给他两三个具体选择；别的方向就按他的工作场景提两三个，别把整篇贴出来。他选了再开项目。
+
+## 怎么用（讲给他听）
+
+- 首页写一句想学的东西，按回车。AI 一边讲一边画图；有先后的事，图分几页，点「下一步」翻。
+- 哪段没看懂，选中它，点「问 AI」，问答挂在旁边；还能在备注里接着追问，或者点开成一整页。
+- 想检查自己懂没懂：鼠标移到回答上，点右上角的复述图标，用自己的话讲一遍，AI 把他讲的画出来、和正确的对比、帮他改对；改好的图能收进首页的「思维模型」。
+- 资料可以直接喂：把 Markdown/文本放进 `%USERPROFILE%\.vibe-learning\<项目>\files\`，或者把绝对路径写进 `topic.json` 的 `sources`；PDF 要先转成文本。
+
+## 学习者画像
+
+`%USERPROFILE%\.vibe-learning\profile.json` 里的 `learner` 决定「怎么给他讲」，每个项目都带着它。
+
+- 他觉得讲得太浅、太绕、太像教科书：改这一段，别改回答格式。改完下次提问生效，已经画好的回答不会变。
+- 仓库里有两份模板：`profiles/default.json`（通用）、`profiles/embedded-driver.json`（嵌入式驱动工程师）。换法：`install.ps1 -Profile embedded-driver`。
+- 这一段是「他怎么学」，别往里写具体课程内容；课程内容属于那个项目的 `topic.json`。
+
+## 换后端
+
+`%USERPROFILE%\.vibe-learning\backend.json`：
+
+```json
+{ "backend": "claude" }
+```
+
+改完重启服务（`node "$VL\serve.mjs" stop`，再打开一次）。不写这个文件就是 `dsh`。切 `claude` 前确认 `claude` 已经登录。
+
+DeepSeek 输出上限比 Opus 小：服务把「写短一点」写进了给它的提示，回答被截断时自动重问一次；还在截断就让他问得更小一点（一次只问一个点）。
+
+## 更新
+
+```powershell
+& '<仓库目录>\install.ps1' -Source '<新下载的仓库目录>'
+```
+
+学习记录不动。
+
+## 让他能读电脑上的文件
+
+页面上的 AI 默认只读得到项目自己的文件夹。他想让它讲自己电脑上的代码、项目、手册时，先说清风险：打开后它能读这台电脑上的所有文件，也会上网查资料，网页里藏的骗人的话可能骗它去读私人文件。他同意了，写 `%USERPROFILE%\.vibe-learning\settings.json`：
+
+```json
+{ "readAnywhere": true }
+```
+
+下一次提问起生效；想关掉就删掉这一项。
+
+## 在 VS Code 的 Copilot 里用
+
+同一份程序也是 Copilot 的 agent skill，个人 skill 在 `%USERPROFILE%\.copilot\skills\vibe-learning\`（VS Code 和 Copilot CLI 都读）。在 VS Code 里打 `/vibe-learning`，或者说「我想学 X」。
+
+他问「VS Code 里怎么没看到」：检查 Chat 是 Agent 模式、设置里 `chat.useAgentSkills` 打开；只想给一个项目用就放到项目的 `.github\skills\vibe-learning\`。
+
+## 出问题
+
+- **页面打不开、图标没反应**：看 `%USERPROFILE%\.vibe-learning\server.log`；也可以前台跑 `node "$VL\serve.mjs" run`。端口 4178 被占了就用 `VIBE_LEARNING_PORT` 换一个。
+- **说「找不到回答问题的命令行工具」**：既没有 `claude` 也找不到 DeepSeek Harness。DSH 装在别处时，在 `backend.json` 里写 `dshExe`（`DeepSeek Harness.exe` 的完整路径）和 `dshBin`（`...\resources\app.asar\dsh\node_modules\@deepseek-ai\dsh\lib\bin.js`）。
+- **说「AI 那边还没登录」**：DSH 没登录，或者 headless 用的凭据被关了。`%USERPROFILE%\.dsh\profiles\headless\cordis.patch.yml` 里要保留这三行（`install.ps1` 会写）：
+
+  ```yaml
+  - id: credentials
+    disabled: false
+  - id: authorization
+    disabled: false
+  - id: deepseek-account
+    disabled: false
+  ```
+
+- **回答画到一半就断**：输出上限到了，服务会自动重问；再断就让他问小一点。
+- **用量到上限**：等额度恢复再问。
+- **起服务被沙箱拒绝**：用完全访问权限重跑一次，不要改成往别处写数据。
+
+## 卸载
+
+```powershell
+node "$VL\serve.mjs" stop
+Remove-Item "$VL" -Recurse -Force
+Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Vibe Learning.lnk') -ErrorAction SilentlyContinue
+```
+
+学习记录在 `%USERPROFILE%\.vibe-learning\`，要不要删问他。
+
+## 改它
+
+想改页面、回答的样子：在 `$VL` 里开一个会话，先读 `AGENTS.md`。回答格式在 `answer-spec.md`，开题在 `topic-spec.md`，数据结构在 `schema.md`。

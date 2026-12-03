@@ -1,0 +1,32 @@
+[
+  {
+    "id": "concept",
+    "q": "这个领域里最核心的两三样东西是什么，它们怎么连在一起？",
+    "why": "纯概念题：验证「一个模型一张图」和 terms 是否还在",
+    "expect": { "maxBlocks": 4, "maxChars": 3600, "needTerms": true }
+  },
+  {
+    "id": "mechanism",
+    "q": "挑一个具体机制，讲清它每一步发生了什么。",
+    "why": "过程题：验证有先后的事会不会用 steps 表达",
+    "expect": { "maxBlocks": 4, "maxChars": 3600, "needTerms": true }
+  },
+  {
+    "id": "practice",
+    "q": "如果我要自己动手做一个最小版本，第一步该做什么，怎么知道做对了？",
+    "why": "动手题：验证会不会给可执行的调查/验证动作，而不是泛泛而谈",
+    "expect": { "maxBlocks": 4, "maxChars": 3400, "needTerms": false }
+  },
+  {
+    "id": "infer",
+    "q": "这件事市面上没有现成方案，你会怎么判断一条路可行不可行？",
+    "why": "推断题：验证「借鉴、对比、推断」那一节真的会触发",
+    "expect": { "maxBlocks": 5, "maxChars": 4200, "needInfer": true, "needCompare": true }
+  },
+  {
+    "id": "misconception",
+    "q": "学这个的时候，最容易在哪里理解错？",
+    "why": "纠错题：验证会不会点出误区，而不是复述一遍",
+    "expect": { "maxBlocks": 4, "maxChars": 3400, "needTerms": false }
+  }
+]

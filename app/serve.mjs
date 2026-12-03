@@ -62,6 +62,14 @@ const MAX_FILE = 512 * 1024;
 // 学习者是谁：数据目录下 profile.json 的 learner；没写就用这个
 const DEFAULT_LEARNER = '没有特别说明。当他从零学起：讲真概念、真术语，每个术语紧跟一句大白话；图上的字写成完整的话，不用暗号式的缩写。';
 
+// 长驻服务最怕的是「某个请求出错把整个进程带走」：记下来，继续活着
+process.on('uncaughtException', (e) => {
+  console.error(new Date().toISOString(), '未捕获的异常：', e && e.stack ? e.stack : e);
+});
+process.on('unhandledRejection', (e) => {
+  console.error(new Date().toISOString(), '未处理的 Promise 拒绝：', e && e.stack ? e.stack : e);
+});
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cmd = process.argv[2] ?? '';
 if (cmd === 'run') serve();

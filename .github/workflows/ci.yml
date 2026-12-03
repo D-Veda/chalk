@@ -24,6 +24,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'serve.mjs 语法错误' }
           node --check app/render.mjs
           if ($LASTEXITCODE -ne 0) { throw 'render.mjs 语法错误' }
+          node --check tools/probe.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'probe.mjs 语法错误' }
 
       - name: 学习者画像能解析
         shell: pwsh

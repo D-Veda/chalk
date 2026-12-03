@@ -142,6 +142,20 @@ install.ps1          安装 / 更新
 - **DSH 里不要让助手去起服务**：它会继承会话的沙箱和进程生命周期，经常起得来写不进数据、或者会话一关就没了。没在跑就双击桌面图标（或者在你自己的终端里跑）。
 - 两边共用同一份程序、同一个数据目录 `%USERPROFILE%\.chalk\`，不存在两套记录。
 
+## 改完先跑回归探针
+
+改 `answer-spec.md` / `topic-spec.md` / `serve.mjs` 里的预算之后，别凭感觉——跑一遍固定题目，看回答的「形状」有没有坏：
+
+```powershell
+node tools/probe.mjs --slug <项目>        # 5 道题，约 2–4 分钟
+node tools/probe.mjs --only infer        # 只跑一道
+node tools/probe.mjs --json              # 机器可读
+```
+
+每题检查：块数有没有超、有没有被截断、`terms` 有没有、推断题有没有标「推断」、有没有 `compare` 图、用了多少秒。任何一条不过就以非零退出，适合挂在你自己的流程里。
+
+题目在 `tools/golden.json`，按你的领域改；`--only` 里的 id 就是那里面的 `id`。探针只发请求，**不写学习记录**（问答是页面存的）。
+
 ## 排错
 
 | 现象 | 处理 |

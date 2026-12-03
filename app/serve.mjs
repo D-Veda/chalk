@@ -252,7 +252,46 @@ async function handle(req, res) {
 }
 
 // 首页：学过的项目、收进来的思维模型
-const homeData = () => ({ topics: listTopics(ROOT), models: listModels(ROOT), page: codeRev() });
+
+// 今天复习：从没复述过的回答里挑最久以前的 3 个。
+// 依据：检索练习（自己回想）比重新看有效；所以这里只给「哪个回答该回想」，不给答案。
+function reviewQueue() {
+  const out = [];
+  let dirs = [];
+  try {
+    dirs = fs.readdirSync(ROOT).filter((d) => SLUG.test(d) && fs.existsSync(path.join(ROOT, d, 'topic.json')));
+  } catch { return out; }
+  for (const slug of dirs) {
+    const dir = path.join(ROOT, slug);
+    const topic = readJson(path.join(dir, 'topic.json')) ?? {};
+    const qas = listCol(path.join(dir, 'data'), 'qa');
+    const retold = new Set(qas.filter((q) => typeof q.data?.retell?.qa === 'string').map((q) => q.data.retell.qa));
+    for (const { id, data } of qas) {
+      if (!data || typeof data.q !== 'string') continue;
+      const terms = [];
+      for (const b of Array.isArray(data.blocks) ? data.blocks : []) {
+        if (b?.t === 'view' && Array.isArray(b.terms)) {
+          for (const t of b.terms) { const s = String(t ?? '').trim(); if (s) terms.push(s); }
+        }
+      }
+      if (!terms.length) continue;
+      if (retold.has(id) || retold.has(data.id)) continue;
+      out.push({
+        slug,
+        project: typeof topic.title === 'string' && topic.title ? topic.title : slug,
+        qa: typeof data.id === 'string' && data.id ? data.id : id,
+        thread: typeof data.thread === 'string' ? data.thread : '',
+        q: data.q,
+        at: typeof data.at === 'string' ? data.at : '',
+        terms: [...new Set(terms)].slice(0, 4),
+      });
+    }
+  }
+  out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  return out.slice(0, 3);
+}
+
+const homeData = () => ({ topics: listTopics(ROOT), models: listModels(ROOT), review: reviewQueue(), page: codeRev() });
 // course：打开的是哪门课的页（没有就是首页）
 function homePage(course) {
   return fs.readFileSync(path.join(HERE, 'home.html'), 'utf8').replace('__HOME_JSON__', () => embed({ ...homeData(), ...(course ? { course } : {}) }));

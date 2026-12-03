@@ -101,6 +101,13 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
 .model:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--rule)); box-shadow: var(--shadow); transform: translateY(-1px); }
 .model b { font-size: 15px; font-weight: 600; line-height: 1.4; }
 .model span { color: var(--ink-3); font-size: 12.5px; }
+/* 今天复习：还没复述过的回答，点进去自己讲一遍 */
+.rlist { display: flex; flex-direction: column; gap: 8px; }
+.rec { display: block; padding: 12px 14px 11px; border: 1px solid var(--rule); border-radius: 14px; background: var(--sheet); color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.rec:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--rule)); box-shadow: var(--shadow); transform: translateY(-1px); }
+.rec b { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.45; margin-bottom: 6px; }
+.rec .tag { display: inline-block; padding: 1px 8px; margin: 0 6px 6px 0; border-radius: 999px; background: var(--paper); color: var(--ink-2); font-size: 12px; }
+.rec span.meta { display: block; color: var(--ink-3); font-size: 12.5px; }
 .dw { min-height: 0; }
 /* 一个项目都还没有时，输入框下面三个能点的问题（新用户不知道从哪问起）；开过一个项目就不出现 */
 .starters { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 2px 0; }
@@ -119,6 +126,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   </form>
   <div class="starters" id="starters" hidden></div>
   <p class="status" id="status" hidden></p>
+  <div id="review" hidden><p class="list-h">今天复习</p><div class="rlist" id="rlist"></div></div>
   <div id="projects" hidden><p class="list-h">我的学习</p><div class="list" id="list"></div></div>
   <div id="models" hidden><p class="list-h">思维模型</p><div class="mlist" id="mlist"></div></div>
 </main>
@@ -212,6 +220,17 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
       return '<a class="proj stack" href="' + courseUrl(it.group) + '"><b>' + esc(it.group.name) + '</b><p>' + esc(it.group.teacher) + '</p><span>' +
         [ls.length + ' 集', n ? n + ' 个问题' : '', ago(ls[0].at)].filter(Boolean).join(' · ') + '</span></a>';
     }).join('');
+    renderReview();
+  }
+  // 今天复习：从没复述过的回答里挑最久以前的 3 个。点进去到那个回答，自己讲一遍（不是重看）
+  function renderReview() {
+    const rs = data.review || [];
+    $('review').hidden = !rs.length;
+    $('rlist').innerHTML = rs.map((r) => '<a class="rec" href="/' + encodeURIComponent(r.slug) + '/#' +
+      (r.thread ? 't=' + encodeURIComponent(r.thread) + '&' : '') + 'q=' + encodeURIComponent(r.qa) + '">' +
+      '<b>' + esc(r.q) + '</b>' +
+      (r.terms || []).map((t) => '<span class="tag">' + esc(t) + '</span>').join('') +
+      '<span class="meta">' + esc(r.project) + (r.at ? ' · ' + ago(r.at) : '') + ' · 点右上角的复述图标，用自己的话讲一遍</span></a>').join('');
   }
   // 一门课的页：按第几集排，一集一张卡片
   function renderCourse(ts) {
@@ -222,6 +241,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     $('home-title').hidden = true;
     $('new').hidden = true;
     $('models').hidden = true;
+    $('review').hidden = true;
     $('course-head').hidden = false;
     $('course-head').innerHTML = '<a class="back" href="/"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>我的学习</a>' +
       '<h1>' + esc(c.name) + '</h1><p>' + [c.teacher, ls.length ? ls.length + ' 集' : '', hours(ls)].filter(Boolean).map(esc).join(' · ') + '</p>';

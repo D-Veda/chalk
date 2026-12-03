@@ -51,6 +51,7 @@ Get-ChildItem -LiteralPath $appDir -Force | ForEach-Object {
 }
 # skill 说明放在 skill 根目录（DSH 读的是这里的 SKILL.md）
 Copy-Item (Join-Path $Source 'skills\dsh\SKILL.md') (Join-Path $Destination 'SKILL.md') -Force
+Copy-Item (Join-Path $Source 'LICENSE') (Join-Path $Destination 'LICENSE') -Force -ErrorAction SilentlyContinue
 # 学习路线之类的参考资料也跟着走，SKILL.md 里按 $VL\references\ 找
 $refSrc = Join-Path $Source 'references'
 if (Test-Path $refSrc) {

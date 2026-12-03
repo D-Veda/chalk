@@ -46,7 +46,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $args = @{
+          $installArgs = @{
             Destination   = "$env:RUNNER_TEMP\skill"
             DataDir       = "$env:RUNNER_TEMP\data"
             SkipDshConfig = $true
@@ -54,7 +54,7 @@ jobs:
             NoShortcut    = $true
             NoOpen        = $true
           }
-          ./install.ps1 @args
+          ./install.ps1 @installArgs
           foreach ($p in @(
             "$env:RUNNER_TEMP\skill\serve.mjs",
             "$env:RUNNER_TEMP\skill\SKILL.md",
@@ -65,7 +65,7 @@ jobs:
             if (-not (Test-Path $p)) { throw "装完少了：$p" }
           }
           # 再装一次：更新路径不能把数据搞坏
-          ./install.ps1 @args
+          ./install.ps1 @installArgs
           if (-not (Test-Path "$env:RUNNER_TEMP\data\profile.json")) { throw '重装把画像弄丢了' }
 
       - name: 起服务冒烟
@@ -93,9 +93,9 @@ jobs:
               throw '__vl 没起来'
             }
 
-            $home = Invoke-WebRequest 'http://127.0.0.1:4199/' -TimeoutSec 5
-            if ($home.StatusCode -ne 200) { throw "首页不是 200：$($home.StatusCode)" }
-            if ($home.Content -notmatch '<title>Chalk</title>') { throw '首页标题不对' }
+            $page = Invoke-WebRequest 'http://127.0.0.1:4199/' -TimeoutSec 5
+            if ($page.StatusCode -ne 200) { throw "首页不是 200：$($page.StatusCode)" }
+            if ($page.Content -notmatch '<title>Chalk</title>') { throw '首页标题不对' }
 
             $api = Invoke-RestMethod 'http://127.0.0.1:4199/api/home' -TimeoutSec 5
             if ($null -eq $api.topics) { throw '/api/home 没有 topics' }

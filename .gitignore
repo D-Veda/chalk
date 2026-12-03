@@ -3,7 +3,7 @@ node_modules/
 *.log
 
 # 个人数据：学习记录不要进仓库
-.vibe-learning/
+.chalk/
 profile.json
 backend.json
 settings.json

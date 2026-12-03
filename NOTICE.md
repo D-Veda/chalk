@@ -25,15 +25,15 @@
 
 **3. 学习者画像可配置**
 
-- 上游只有一段写死的默认 learner 文本。这里把「学习者是谁、怎么给他讲」抽成 `profiles/*.json`，安装时选一个复制成 `~/.vibe-learning/profile.json`。
+- 上游只有一段写死的默认 learner 文本。这里把「学习者是谁、怎么给他讲」抽成 `profiles/*.json`，安装时选一个复制成 `~/.chalk/profile.json`。
 - `profiles/embedded-driver.json` 是嵌入式驱动工程师的版本（先落到芯片/寄存器/时序，再讲抽象），`profiles/default.json` 是通用版本。
 - `topic-spec.md` 增加了一条：技术类主题的资料优先芯片手册、厂商应用笔记、官方文档，底稿要写具体寄存器名/中断号/速率。
 
 **4. 三个 harness 共用一份程序**
 
-- DSH：`~/.dsh/skills/vibe-learning/SKILL.md`
-- GitHub Copilot（VS Code / Copilot CLI）：`~/.copilot/skills/vibe-learning/SKILL.md`
-- Claude Code：`~/.claude/skills/vibe-learning/SKILL.md`
+- DSH：`~/.dsh/skills/chalk/SKILL.md`
+- GitHub Copilot（VS Code / Copilot CLI）：`~/.copilot/skills/chalk/SKILL.md`
+- Claude Code：`~/.claude/skills/chalk/SKILL.md`
 
 三份 SKILL.md 都只是「怎么开、怎么开项目」的说明，程序和数据只有一份。
 

@@ -1,6 +1,6 @@
 # 文件格式
 
-数据目录：`~/.vibe-learning/`（环境变量 `VIBE_LEARNING_HOME` 可以换）。
+数据目录：`~/.chalk/`（环境变量 `CHALK_HOME` 可以换）。
 
 | 文件 | 谁写 | 内容 |
 |---|---|---|

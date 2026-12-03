@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Vibe Learning：在本机打开学习页。一个只给这台电脑用的小服务。
+// Chalk：在本机打开学习页。一个只给这台电脑用的小服务。
 // 用法：
 //   node serve.mjs [项目]     服务没在跑就先在后台启动，再用浏览器打开首页（写了项目就打开那个项目）
 //   node serve.mjs stop       关掉服务
@@ -13,7 +13,7 @@
 // Windows 版（从上游 Mac 版移植，改动都标了「Windows」）：
 //   - 打开浏览器改用 start，不再用 open / xdg-open
 //   - 后台服务加 windowsHide，不弹黑框
-//   - claude 用 claude.exe 找，可用环境变量 VIBE_LEARNING_CLAUDE 指定完整路径
+//   - claude 用 claude.exe 找，可用环境变量 CHALK_CLAUDE 指定完整路径
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,32 +23,32 @@ import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { HERE, SLUG, embed, renderTopic, codeRev, listTopics, listModels } from './render.mjs';
 
-// 数据目录和端口：环境变量 VIBE_LEARNING_HOME、VIBE_LEARNING_PORT 可以换（VISUAL_LEARNING_* 是旧名字，也认）
-const ROOT = process.env.VIBE_LEARNING_HOME || process.env.VISUAL_LEARNING_HOME || path.join(os.homedir(), '.vibe-learning');
-const PORT = Number(process.env.VIBE_LEARNING_PORT || process.env.VISUAL_LEARNING_PORT) || 4178;
+// 数据目录和端口：环境变量 CHALK_HOME、CHALK_PORT 可以换（VIBE_LEARNING_* / VISUAL_LEARNING_* 是旧名字，也认）
+const ROOT = process.env.CHALK_HOME || process.env.VIBE_LEARNING_HOME || process.env.VISUAL_LEARNING_HOME || path.join(os.homedir(), '.chalk');
+const PORT = Number(process.env.CHALK_PORT || process.env.VIBE_LEARNING_PORT || process.env.VISUAL_LEARNING_PORT) || 4178;
 const HOST = '127.0.0.1';
 const BASE = `http://${HOST}:${PORT}`;
 const ALLOWED_HOSTS = [`${HOST}:${PORT}`, `localhost:${PORT}`];
 const LOG_FILE = path.join(ROOT, 'server.log');
 const SELF = fileURLToPath(import.meta.url);
-const APP = 'vibe-learning';
-// Windows：本机的 Claude Code 是 claude.exe；换位置或换了别的命令行 AI，用 VIBE_LEARNING_CLAUDE 指过去
-const CLAUDE_BIN = process.env.VIBE_LEARNING_CLAUDE || (process.platform === 'win32' ? 'claude.exe' : 'claude');
+const APP = 'chalk';
+// Windows：本机的 Claude Code 是 claude.exe；换位置或换了别的命令行 AI，用 CHALK_CLAUDE 指过去
+const CLAUDE_BIN = process.env.CHALK_CLAUDE || (process.platform === 'win32' ? 'claude.exe' : 'claude');
 
 // ---------- 用哪个 AI（后端） ----------
 // dsh（默认）：这台电脑上的 DeepSeek Harness 的 headless 模式，走 DSH 里已经登录的账号，不用另外配 key
 // claude：原来的 claude -p，走 Claude Code 的登录
-// 写在数据目录的 backend.json 里，或者用环境变量 VIBE_LEARNING_BACKEND 覆盖
+// 写在数据目录的 backend.json 里，或者用环境变量 CHALK_BACKEND 覆盖
 const BACKEND_CFG = readJson(path.join(ROOT, 'backend.json')) || {};
-const BACKEND = String(process.env.VIBE_LEARNING_BACKEND || BACKEND_CFG.backend || 'dsh').toLowerCase();
-const DSH_EXE = process.env.VIBE_LEARNING_DSH_EXE || BACKEND_CFG.dshExe
+const BACKEND = String(process.env.CHALK_BACKEND || process.env.VIBE_LEARNING_BACKEND || BACKEND_CFG.backend || 'dsh').toLowerCase();
+const DSH_EXE = process.env.CHALK_DSH_EXE || BACKEND_CFG.dshExe
   || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'DeepSeek Harness', 'DeepSeek Harness.exe');
 // bin.js 在 asar 里；普通 node 读不了 asar，所以用 DSH 自己的 Electron（ELECTRON_RUN_AS_NODE=1）去跑它
-const DSH_BIN = process.env.VIBE_LEARNING_DSH_BIN || BACKEND_CFG.dshBin
+const DSH_BIN = process.env.CHALK_DSH_BIN || BACKEND_CFG.dshBin
   || path.join(process.env.DSH_INSTALL_DIR || path.join(path.dirname(DSH_EXE), 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh'), 'lib', 'bin.js');
-const DSH_TIMEOUT = Number(process.env.VIBE_LEARNING_DSH_TIMEOUT || BACKEND_CFG.timeoutMs) || 10 * 60 * 1000;
+const DSH_TIMEOUT = Number(process.env.CHALK_DSH_TIMEOUT || BACKEND_CFG.timeoutMs) || 10 * 60 * 1000;
 // 旧版本的服务也认，好把它换掉
-const OLD_APPS = ['visual-learning'];
+const OLD_APPS = ['vibe-learning', 'visual-learning'];
 // 服务自己的代码改过，打开时就重启服务
 const CODE = String(Math.max(...['serve.mjs', 'render.mjs'].map((f) => fs.statSync(path.join(HERE, f)).mtimeMs)));
 
@@ -83,7 +83,7 @@ async function open(slug) {
   }
   let st = await status();
   if (st === 'other') {
-    console.error(`端口 ${PORT} 被别的程序占用了。可以用环境变量 VIBE_LEARNING_PORT 换一个端口。`);
+    console.error(`端口 ${PORT} 被别的程序占用了。可以用环境变量 CHALK_PORT 换一个端口。`);
     process.exit(1);
   }
   if (st && (st.app !== APP || st.code !== CODE)) {
@@ -105,7 +105,7 @@ async function open(slug) {
   }
   const url = BASE + '/' + (slug ? slug + '/' : '');
   await openBrowser(url);
-  console.log(`Vibe Learning：${url}`);
+  console.log(`Chalk：${url}`);
 }
 
 // Windows：start 打开默认浏览器，不经过 shell，路径和参数不会被拆开
@@ -143,7 +143,7 @@ function serve() {
     console.error(e.code === 'EADDRINUSE' ? `端口 ${PORT} 被占用了` : e);
     process.exit(1);
   });
-  server.listen(PORT, HOST, () => console.log(`${new Date().toISOString()} Vibe Learning 已启动：${BASE}/（数据目录 ${ROOT}）`));
+  server.listen(PORT, HOST, () => console.log(`${new Date().toISOString()} Chalk 已启动：${BASE}/（数据目录 ${ROOT}）`));
 }
 
 async function handle(req, res) {
@@ -507,7 +507,7 @@ const CLAUDE_TOOLS = {
   research: ['Read,Grep,Glob,WebSearch,WebFetch', 'WebSearch,WebFetch'],
 };
 const READ_ANYWHERE = 'Read,Grep,Glob';
-const NARROW = '\n\n这台电脑上，你只读得到这个学习项目的文件夹，和材料里列出的资料路径，别处的文件读不到。学习者想让你读他电脑上别的文件，可以在聊天里说「让 Vibe Learning 能读我电脑上的文件」。';
+const NARROW = '\n\n这台电脑上，你只读得到这个学习项目的文件夹，和材料里列出的资料路径，别处的文件读不到。学习者想让你读他电脑上别的文件，可以在聊天里说「让 Chalk 能读我电脑上的文件」。';
 // 数据目录下的 settings.json：{ "readAnywhere": true } 让页面上的 AI 能读整台电脑的文件
 function settings() {
   const s = readJson(path.join(ROOT, 'settings.json'));

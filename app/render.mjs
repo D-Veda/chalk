@@ -21,7 +21,7 @@ export function renderTopic(dir) {
   const spec = fs.readFileSync(path.join(HERE, 'answer-spec.md'), 'utf8');
   const template = fs.readFileSync(path.join(HERE, 'template.html'), 'utf8');
   return '<!DOCTYPE html>\n<html lang="zh-CN">\n' + template
-    .replace('__TITLE__', () => escapeHtml(topic.title || 'Vibe Learning'))
+    .replace('__TITLE__', () => escapeHtml(topic.title || 'Chalk'))
     .replace('__TOPIC_JSON__', () => embed(topic))
     .replace('__SPEC_JSON__', () => embed(spec)) + '\n</html>\n';
 }

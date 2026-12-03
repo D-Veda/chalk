@@ -1,18 +1,18 @@
-# Vibe Learning：Windows 安装 / 更新
+# Chalk：Windows 安装 / 更新
 #
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Profile embedded-driver
-#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Source D:\下载\vibe-learning
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Source D:\下载\chalk
 #
 # 做五件事：把 app/ 装成 skill（同时是程序本体）、准备数据目录和学习者画像、
 # 给 DSH 的 headless profile 打开存储凭据、装 Copilot 的个人 skill、在桌面放快捷方式。
-# 再运行一次就是更新：程序覆盖，学习记录（%USERPROFILE%\.vibe-learning\）不动。
+# 再运行一次就是更新：程序覆盖，学习记录（%USERPROFILE%\.chalk\）不动。
 
 [CmdletBinding()]
 param(
   [string]$Source = $PSScriptRoot,
-  [string]$Destination = (Join-Path $env:USERPROFILE '.dsh\skills\vibe-learning'),
-  [string]$DataDir = (Join-Path $env:USERPROFILE '.vibe-learning'),
+  [string]$Destination = (Join-Path $env:USERPROFILE '.dsh\skills\chalk'),
+  [string]$DataDir = (Join-Path $env:USERPROFILE '.chalk'),
   [string]$Profile = 'default',
   [string]$Node,
   [switch]$SkipDshConfig,
@@ -91,12 +91,12 @@ if (-not $SkipDshConfig) {
   }
   $add = ''
   if ($missing.Count) {
-    $add += "`n# Vibe Learning：headless 要用本机已登录的账号，打开存储凭据（要撤销就删掉这几行）`n"
+    $add += "`n# Chalk：headless 要用本机已登录的账号，打开存储凭据（要撤销就删掉这几行）`n"
     foreach ($id in $missing) { $add += "- id: $id`n  disabled: false`n" }
   }
   # deepseek-flash 默认思考档太能想（一个回答几万 token）；high 快得多，画图够用
   if ($body -notmatch '(?m)^\s*-\s*id:\s*agent-default-model\s*$') {
-    $add += "`n# Vibe Learning：学习页的问答不需要拉满思考（deepseek-flash 支持 low / high / max）`n"
+    $add += "`n# Chalk：学习页的问答不需要拉满思考（deepseek-flash 支持 low / high / max）`n"
     $add += "- id: agent-default-model`n  name: '@deepseek-ai/dsh-agent-default-model'`n  config:`n    provider: deepseek-official`n    model: deepseek-flash`n    reasoningEffort: high`n"
   }
   if ($add) {
@@ -109,13 +109,13 @@ if (-not $SkipDshConfig) {
 
 # ---------- Copilot / Claude Code 的 skill ----------
 if (-not $SkipCopilot) {
-  $cp = Join-Path $env:USERPROFILE '.copilot\skills\vibe-learning'
+  $cp = Join-Path $env:USERPROFILE '.copilot\skills\chalk'
   New-Item -ItemType Directory -Force -Path $cp | Out-Null
   Copy-Item (Join-Path $Source 'skills\copilot\SKILL.md') (Join-Path $cp 'SKILL.md') -Force
   Say "Copilot 个人 skill：$cp\SKILL.md"
 }
 if ($Claude) {
-  $cl = Join-Path $env:USERPROFILE '.claude\skills\vibe-learning'
+  $cl = Join-Path $env:USERPROFILE '.claude\skills\chalk'
   New-Item -ItemType Directory -Force -Path $cl | Out-Null
   Copy-Item (Join-Path $Source 'skills\claude\SKILL.md') (Join-Path $cl 'SKILL.md') -Force
   Say "Claude Code skill：$cl\SKILL.md"
@@ -125,14 +125,14 @@ if ($Claude) {
 if (-not $NoShortcut) {
   try {
     $desktop = [Environment]::GetFolderPath('Desktop')
-    $lnk = Join-Path $desktop 'Vibe Learning.lnk'
+    $lnk = Join-Path $desktop 'Chalk.lnk'
     $sh = New-Object -ComObject WScript.Shell
     $s = $sh.CreateShortcut($lnk)
     $s.TargetPath = $Node
     $s.Arguments = '"' + $serve + '"'
     $s.WorkingDirectory = $Destination
     $s.WindowStyle = 7
-    $s.Description = 'Vibe Learning：问一句，AI 边讲边画一张图讲给你听'
+    $s.Description = 'Chalk：问一句，AI 边讲边画一张图讲给你听'
     $s.Save()
     Say "桌面快捷方式：$lnk"
   } catch {
@@ -148,9 +148,9 @@ if (-not $NoOpen) {
 
 Say ''
 Say '装好了。以后这么用：'
-Say '  · 打开：双击桌面上的「Vibe Learning」，浏览器里就是学习页。'
+Say '  · 打开：双击桌面上的「Chalk」，浏览器里就是学习页。'
 Say '  · 学：首页写一句想学的东西，按回车。AI 边讲边画图，有先后的事可以一页页翻。'
 Say '  · 追问：哪段没看懂，用鼠标选中它，点「问 AI」。'
 Say '  · 复述：鼠标移到回答上，点右上角的复述图标，用自己的话讲一遍，看自己懂没懂。'
-Say '  · 学习记录在 %USERPROFILE%\.vibe-learning\，只在这台电脑上。'
+Say '  · 学习记录在 %USERPROFILE%\.chalk\，只在这台电脑上。'
 Say '  · 回答默认用本机的 DeepSeek Harness；想换回 Claude Code，见 README「换成别的 AI」。'

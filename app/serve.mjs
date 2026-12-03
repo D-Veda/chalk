@@ -323,6 +323,12 @@ async function prepareTopic(dir, q) {
   if (out) {
     if (s(out.title, 40)) topic.title = s(out.title, 40);
     topic.scope = s(out.scope, 300) || topic.scope;
+    if (Array.isArray(out.outline)) {
+      topic.outline = out.outline
+        .map((x) => ({ title: s(x?.title, 40), line: s(x?.line, 200), after: s(x?.after, 40) || null }))
+        .filter((x) => x.title)
+        .slice(0, 8);
+    }
     topic.brief = s(out.brief, 12000) || topic.brief;
     if (Array.isArray(out.starters)) topic.starters = out.starters.map((x) => s(x, 200)).filter(Boolean).slice(0, 4);
     if (Array.isArray(out.sources)) {

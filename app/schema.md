@@ -27,6 +27,9 @@
   "slug": "mvs1j7ovsvz",             // 小写字母、数字、连字符；和目录名一样
   "title": "VS Code 怎么用",          // 主题名，短
   "scope": "这次想弄懂什么，一句话",
+  "outline": [                       // 这块知识的骨架：先给整体，再往下钻
+    { "title": "短名", "line": "一句话说它解决什么问题", "after": null }   // after 是要先学的块，没有写 null
+  ],
   "learner": "学习者是谁、会什么、为什么学、喜欢怎么学",
   "sources": [                        // 页面上的 AI 需要事实时去读、去查的地方；路径写绝对路径
     { "path": "/Users/me/Projects/my-site", "note": "他自己的代码，主要逻辑在哪个文件" },

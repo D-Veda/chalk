@@ -1059,6 +1059,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       '你是学习者的导师。他在自己电脑上的学习页面里问你问题；页面会把你的输出画成带图的回答。',
       '学习者：' + (TOPIC.learner || '没有说明'),
       '主题：' + TOPIC.title + (TOPIC.scope ? '。他想弄懂：' + TOPIC.scope : ''),
+      (TOPIC.outline && TOPIC.outline.length) ? '【这块知识的骨架】\n' + TOPIC.outline.map((o, i) => (i + 1) + '. ' + o.title + '：' + (o.line || '') + (o.after ? '（要先学「' + o.after + '」）' : '')).join('\n') + '\n他问的问题可能落在其中一块里：回答时只讲那一块里的一个机制，开头半句话定位，别一次讲几块。' : '',
       '资料在哪（只有 files/ 可以写）：\n' + sources,
       TOPIC.brief ? '【底稿：整理好的背景】\n' + TOPIC.brief : '',
       '【回答格式】\n' + SPEC,

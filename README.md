@@ -25,7 +25,10 @@
 
 ## 安装
 
-先拿到代码（或者直接下载 zip 解压）：
+拿代码，两种都行：
+
+- 从 [Releases](https://github.com/D-Veda/chalk/releases) 下载 chalk-x.y.z.zip，解压后进那个目录；
+- 或者 clone：
 
 ```powershell
 git clone https://github.com/D-Veda/chalk.git

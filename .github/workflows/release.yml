@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 版本号
+        id: ver
+        shell: pwsh
+        run: |
+          $ver = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME -replace '^v', '' } else { 'dev' }
+          "ver=$ver" >> $env:GITHUB_OUTPUT
+          Write-Host "打包版本：$ver"
+
+      - name: 打 zip + 校验和
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node --check app/serve.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'serve.mjs 语法错误' }
+
+          $ver = '${{ steps.ver.outputs.ver }}'
+          $zip = "chalk-$ver.zip"
+          # git archive 只打包已跟踪的文件，.github 由 .gitattributes 排除
+          git archive --format=zip --prefix="chalk-$ver/" -o $zip HEAD
+          if (-not (Test-Path $zip)) { throw '没打出 zip' }
+
+          $h = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$h  $zip" | Set-Content "$zip.sha256" -Encoding ascii
+          Write-Host "zip: $zip  $([math]::Round((Get-Item $zip).Length / 1KB)) KB  sha256=$h"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chalk-package
+          path: |
+            chalk-*.zip
+            chalk-*.zip.sha256
+
+      - name: 传到 Release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Get-ChildItem chalk-*.zip, chalk-*.zip.sha256 | ForEach-Object { Write-Host $_.Name }
+          gh release upload "$env:GITHUB_REF_NAME" chalk-*.zip chalk-*.zip.sha256 --clobber

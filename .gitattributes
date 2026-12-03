@@ -1,0 +1,4 @@
+# 打包（git archive）时排除这些，别人解压出来就是干净的源码
+.github export-ignore
+.gitignore export-ignore
+.gitattributes export-ignore

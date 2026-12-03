@@ -1,5 +1,8 @@
 # Chalk（Windows / DSH 版）
 
+[![CI](https://github.com/D-Veda/chalk/actions/workflows/ci.yml/badge.svg)](https://github.com/D-Veda/chalk/actions/workflows/ci.yml)
+
+
 问一句，AI 边讲边画一张图讲给你听。图能一页页翻，讲的是有先后的事；哪段没看懂，选中它接着问；想检查自己懂没懂，用自己的话复述一遍，它把你讲的画出来、和正确的对比。
 
 在你自己的电脑上运行：学习记录存在本机，提问用你本机的 AI 账号（默认 DeepSeek Harness，可切 Claude Code），不经过任何别人的服务器。

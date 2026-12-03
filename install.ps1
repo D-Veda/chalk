@@ -96,8 +96,8 @@ if (-not $SkipDshConfig) {
   }
   # deepseek-flash 默认思考档太能想（一个回答几万 token）；high 快得多，画图够用
   if ($body -notmatch '(?m)^\s*-\s*id:\s*agent-default-model\s*$') {
-    $add += "`n# Chalk：学习页的问答不需要拉满思考（deepseek-flash 支持 low / high / max）`n"
-    $add += "- id: agent-default-model`n  name: '@deepseek-ai/dsh-agent-default-model'`n  config:`n    provider: deepseek-official`n    model: deepseek-flash`n    reasoningEffort: high`n"
+    $add += "`n# Chalk：学习页的问答不需要拉满思考（deepseek-flash 支持 low / high / max；high 实测会卡十几分钟不返回，用 low）`n"
+    $add += "- id: agent-default-model`n  name: '@deepseek-ai/dsh-agent-default-model'`n  config:`n    provider: deepseek-official`n    model: deepseek-flash`n    reasoningEffort: low`n"
   }
   if ($add) {
     Set-Content -Path $patch -Value ($body + "`n" + $add) -Encoding utf8

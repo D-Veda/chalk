@@ -93,9 +93,9 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 DeepSeek 的输出上限比 Opus 小，而且默认思考档很能想。所以：
 
 - 每次回答有**硬预算**：正文 150 字、一张图、最多 5 样东西、SVG 4KB、查资料最多 3+4 次。写长了会被截断，服务会自动带「写短一点」重问一次。
-- **思考强度调到 `high`**：`install.ps1` 会往 `~/.dsh/profiles/headless/cordis.patch.yml` 里写 `reasoningEffort: high`。默认档一个回答能想几万个 token，三五分钟起。`deepseek-flash` 支持 `low` / `high` / `max`（不支持 `medium`），想更快把 `high` 改成 `low`，想更准改成 `max`。
+- **思考强度默认 `low`**：`install.ps1` 会往 `~/.dsh/profiles/headless/cordis.patch.yml` 里写 `reasoningEffort: low`。默认档一个回答能想几万个 token，三五分钟起；`high` 还出现过十几分钟不返回。`deepseek-flash` 支持 `low` / `high` / `max`（不支持 `medium`）。
 - **没有逐字流式**：`dsh headless` 的 `--json` 事件只在一段话写完时回传，所以页面在等的时候只显示已用秒数，字不会一个个冒出来。这是 headless 的投影方式决定的，不改 DSH 绕不过去。
-- 本机实测（CDC-NCM，带 4KB 底稿）：默认思考档 294 秒；改成 `high` 后 148 秒，回答 3.3KB、不再截断。想更快就把 `high` 改成 `low`，或者把 `answer-spec.md` 的图再收小。
+- 本机实测（同一道 CDC-NCM 题、带 4KB 底稿）：默认思考档 294 秒 → `high` 148 秒 → `low` + 更紧的预算 **105 秒**。剩下的时间基本是模型出字速度，再压就只能牺牲内容了。
 
 ## 换成别的 AI
 

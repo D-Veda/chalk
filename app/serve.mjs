@@ -21,7 +21,7 @@ import os from 'node:os';
 import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { HERE, SLUG, embed, renderTopic, codeRev, listTopics, listModels } from './render.mjs';
+import { HERE, SLUG, embed, escapeHtml, renderTopic, codeRev, listTopics, listModels } from './render.mjs';
 
 // 数据目录和端口：环境变量 CHALK_HOME、CHALK_PORT 可以换（VIBE_LEARNING_* / VISUAL_LEARNING_* 是旧名字，也认）
 const ROOT = process.env.CHALK_HOME || process.env.VIBE_LEARNING_HOME || process.env.VISUAL_LEARNING_HOME || path.join(os.homedir(), '.chalk');
@@ -185,6 +185,8 @@ async function handle(req, res) {
     }
     return html(res, renderTopic(dir));
   }
+  // 概念图：他学过哪些术语、哪些还没复述过
+  if (req.method === 'GET' && parts.length === 2 && parts[1] === 'graph') return html(res, graphPage(slug, dir));
   // 课程项目：截图在项目的 media/ 里；视频是 topic.json 里 course.video 写的那一个文件
   if (req.method === 'GET' && parts[1] === 'media' && parts.length === 3) return sendMedia(req, res, dir, parts[2]);
   if (req.method === 'GET' && parts[1] === 'video' && parts.length === 2) return sendVideo(req, res, dir);
@@ -254,6 +256,149 @@ const homeData = () => ({ topics: listTopics(ROOT), models: listModels(ROOT), pa
 // course：打开的是哪门课的页（没有就是首页）
 function homePage(course) {
   return fs.readFileSync(path.join(HERE, 'home.html'), 'utf8').replace('__HOME_JSON__', () => embed({ ...homeData(), ...(course ? { course } : {}) }));
+}
+
+// ---------- 概念图 ----------
+// 节点是回答里的 terms（每个 view 块都带），边是同一次回答里一起出现过，
+// 绿色 = 那个回答复述过（他用自己的话讲过），灰色 = 只是看过。
+function graphPage(slug, dir) {
+  const topic = readJson(path.join(dir, 'topic.json')) ?? {};
+  const qas = listCol(path.join(dir, 'data'), 'qa');
+  const retold = new Set();
+  for (const { data } of qas) {
+    const src = data?.retell?.qa;
+    if (typeof src === 'string') retold.add(src);
+  }
+  const terms = new Map();
+  const pairs = new Map();
+  let answered = 0;
+  let notRetold = 0;
+  for (const { id, data } of qas) {
+    const mine = new Set();
+    for (const b of Array.isArray(data?.blocks) ? data.blocks : []) {
+      if (b?.t !== 'view' || !Array.isArray(b.terms)) continue;
+      for (const raw of b.terms) {
+        const t = String(raw ?? '').trim().slice(0, 24);
+        if (t) mine.add(t);
+      }
+    }
+    if (!mine.size) continue;
+    answered++;
+    const ok = retold.has(id) || retold.has(data?.id);
+    if (!ok) notRetold++;
+    for (const t of mine) {
+      const cur = terms.get(t) ?? { n: 0, ok: false };
+      cur.n++;
+      if (ok) cur.ok = true;
+      terms.set(t, cur);
+    }
+    const list = [...mine];
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const [a, b] = list[i] < list[j] ? [list[i], list[j]] : [list[j], list[i]];
+        const k = a + '\u0000' + b;
+        pairs.set(k, (pairs.get(k) ?? 0) + 1);
+      }
+    }
+  }
+
+  // 同一个词在别的项目里也出现过：说明它是这块知识里的常客，值得复习
+  const cross = [];
+  if (terms.size) {
+    const want = new Set(terms.keys());
+    const hit = new Map();
+    try {
+      for (const d of fs.readdirSync(ROOT)) {
+        if (d === slug || !SLUG.test(d)) continue;
+        const qaDir = path.join(ROOT, d, 'data', 'qa');
+        let names = [];
+        try { names = fs.readdirSync(qaDir); } catch { continue; }
+        for (const n of names) {
+          if (!n.endsWith('.json')) continue;
+          const qa = readJson(path.join(qaDir, n));
+          for (const b of Array.isArray(qa?.blocks) ? qa.blocks : []) {
+            if (b?.t !== 'view' || !Array.isArray(b.terms)) continue;
+            for (const raw of b.terms) {
+              const t = String(raw ?? '').trim().slice(0, 24);
+              if (want.has(t)) hit.set(t, (hit.get(t) ?? 0) + 1);
+            }
+          }
+        }
+      }
+    } catch { /* 别的项目读不了就算了 */ }
+    for (const [t, n] of [...hit.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)) cross.push({ t, n });
+  }
+
+  const esc = escapeHtml;
+  const top = [...terms.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 24);
+  const R = 205;
+  const C = 315;
+  const pos = new Map();
+  top.forEach(([t], i) => {
+    const angle = (Math.PI * 2 * i) / Math.max(1, top.length) - Math.PI / 2;
+    pos.set(t, [C + R * Math.cos(angle), C + R * Math.sin(angle), angle]);
+  });
+  const edges = [...pairs.entries()]
+    .map(([k, w]) => { const [a, b] = k.split('\u0000'); return { a, b, w }; })
+    .filter((e) => pos.has(e.a) && pos.has(e.b))
+    .sort((x, y) => y.w - x.w)
+    .slice(0, 40);
+  const lines = edges.map((e) => {
+    const [x1, y1] = pos.get(e.a);
+    const [x2, y2] = pos.get(e.b);
+    const w = Math.min(2.6, 0.7 + e.w * 0.5).toFixed(1);
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#cfd8e3" stroke-width="${w}"/>`;
+  }).join('');
+  const nodes = top.map(([t, v]) => {
+    const [x, y, angle] = pos.get(t);
+    const r = 5 + Math.min(6, v.n);
+    const fill = v.ok ? '#2e7d32' : '#9aa7b4';
+    const lx = C + (R + 14) * Math.cos(angle);
+    const ly = C + (R + 14) * Math.sin(angle);
+    const anchor = Math.cos(angle) > 0.35 ? 'start' : Math.cos(angle) < -0.35 ? 'end' : 'middle';
+    const label = t.length > 13 ? t.slice(0, 12) + '…' : t;
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${fill}"><title>${esc(t)}（${v.n} 个回答${v.ok ? '，复述过' : '，还没复述'}）</title></circle>`
+      + `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="${anchor}" font-size="13" fill="#33404d">${esc(label)}</text>`;
+  }).join('');
+
+  const notRetoldTerms = top.filter(([, v]) => !v.ok).slice(0, 10);
+  const list = (arr) => arr.length
+    ? '<ul>' + arr.map((x) => `<li>${x}</li>`).join('') + '</ul>'
+    : '<p class="muted">没有。</p>';
+  const body = top.length
+    ? `<div class="stats">${answered} 个回答里出现 ${terms.size} 个术语，其中 ${notRetold} 个回答还没复述过。</div>
+       <svg viewBox="0 0 630 630" width="630" height="630" role="img" aria-label="概念图">
+         <g>${lines}</g><g>${nodes}</g>
+       </svg>
+       <div class="legend"><span class="dot ok"></span>复述过<span class="dot no"></span>只是看过</div>
+       <div class="cols">
+         <div><h2>这些术语还没复述过</h2>${list(notRetoldTerms.map(([t]) => esc(t)))}</div>
+         <div><h2>别的项目里也出现过</h2>${list(cross.map((x) => `${esc(x.t)} <span class="muted">（${x.n} 次）</span>`))}</div>
+       </div>`
+    : `<p class="muted">这个项目还没有带术语的回答。先去学习页问一个问题——每个回答会带上它讲到的术语，这张图就有了。</p>`;
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>概念图 · ${esc(topic.title || slug)}</title>
+<style>
+  body{margin:0;padding:28px 22px 60px;font:14px/1.6 -apple-system,"Segoe UI",system-ui,"Microsoft YaHei",sans-serif;color:#22303c;background:#fbfbfa}
+  h1{font-size:17px;margin:0 0 4px} .sub{color:#7a8794;margin:0 0 18px;font-size:13px}
+  .stats{color:#4a5866;margin:0 0 6px;font-size:13px}
+  svg{display:block;max-width:100%;height:auto;margin:0 auto}
+  .legend{text-align:center;color:#7a8794;font-size:12px;margin:6px 0 24px}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 6px 0 14px}
+  .dot.ok{background:#2e7d32} .dot.no{background:#9aa7b4}
+  .cols{display:flex;gap:40px;flex-wrap:wrap;border-top:1px solid #e6e9ed;padding-top:18px}
+  .cols>div{flex:1;min-width:260px}
+  h2{font-size:13px;color:#7a8794;font-weight:600;margin:0 0 8px}
+  ul{margin:0;padding-left:18px} li{margin:3px 0}
+  .muted{color:#9aa7b4} a{color:#2563eb;text-decoration:none}
+</style></head>
+<body>
+<h1>${esc(topic.title || slug)} · 概念图</h1>
+<p class="sub">${topic.scope ? esc(topic.scope) + ' · ' : ''}<a href="/${esc(slug)}/">回到学习页</a></p>
+${body}
+</body></html>`;
 }
 
 // ---------- 开新项目 ----------

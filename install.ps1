@@ -122,6 +122,33 @@ if ($Claude) {
   Say "Claude Code skill：$cl\SKILL.md"
 }
 
+# ---------- 隐藏启动器：双击图标不弹黑框 ----------
+# node.exe 是控制台程序，直接做快捷方式的目标一定会闪一个黑框；
+# 用 wscript 起一个 .vbs，以「隐藏窗口」方式调 node，就完全不出现控制台。
+$launcher = Join-Path $Destination 'chalk.vbs'
+$vbs = @"
+' Chalk 启动器：由 install.ps1 生成。作用是隐藏窗口地调用 node，避免弹黑框。
+Dim sh, node, script, q
+Set sh = CreateObject("WScript.Shell")
+node = "$Node"
+script = "$serve"
+q = Chr(34)
+' 带参数 run 时不打开页面，只保证服务在跑（登录自启用这个）
+If WScript.Arguments.Count > 0 And LCase(WScript.Arguments(0)) = "run" Then
+  sh.Run q & node & q & " " & q & script & q & " run", 0, False
+Else
+  sh.Run q & node & q & " " & q & script & q, 0, False
+End If
+"@
+try {
+  Set-Content -Path $launcher -Value $vbs -Encoding Unicode
+  Say "隐藏启动器：$launcher"
+} catch {
+  Say "隐藏启动器没写成：$($_.Exception.Message)"
+}
+$wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
+$viaVbs = (Test-Path $launcher) -and (Test-Path $wscript)
+
 # ---------- 桌面快捷方式 ----------
 if (-not $NoShortcut) {
   try {
@@ -129,13 +156,19 @@ if (-not $NoShortcut) {
     $lnk = Join-Path $desktop 'Chalk.lnk'
     $sh = New-Object -ComObject WScript.Shell
     $s = $sh.CreateShortcut($lnk)
-    $s.TargetPath = $Node
-    $s.Arguments = '"' + $serve + '"'
+    if ($viaVbs) {
+      $s.TargetPath = $wscript
+      $s.Arguments = '"' + $launcher + '"'
+    } else {
+      $s.TargetPath = $Node
+      $s.Arguments = '"' + $serve + '"'
+    }
     $s.WorkingDirectory = $Destination
     $s.WindowStyle = 7
+    $s.IconLocation = "$Node,0"
     $s.Description = 'Chalk：问一句，AI 边讲边画一张图讲给你听'
     $s.Save()
-    Say "桌面快捷方式：$lnk"
+    Say "桌面快捷方式：$lnk$(if ($viaVbs) { '（隐藏启动，不弹黑框）' } else { '' })"
   } catch {
     Say "桌面快捷方式没做成（不影响使用）：$($_.Exception.Message)"
   }
@@ -149,10 +182,16 @@ if ($AutoStart) {
     $lnk2 = Join-Path $startup 'Chalk.lnk'
     $sh2 = New-Object -ComObject WScript.Shell
     $s2 = $sh2.CreateShortcut($lnk2)
-    $s2.TargetPath = $Node
-    $s2.Arguments = '"' + $serve + '" run'
+    if ($viaVbs) {
+      $s2.TargetPath = $wscript
+      $s2.Arguments = '"' + $launcher + '" run'
+    } else {
+      $s2.TargetPath = $Node
+      $s2.Arguments = '"' + $serve + '" run'
+    }
     $s2.WorkingDirectory = $Destination
     $s2.WindowStyle = 7
+    $s2.IconLocation = "$Node,0"
     $s2.Description = 'Chalk 服务（登录时自启，127.0.0.1:4178）'
     $s2.Save()
     Say "登录自启：$lnk2（不想开机就起，删掉它，或用 -AutoStart:`$false 重装）"

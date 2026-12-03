@@ -65,7 +65,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 ## 用
 
-- **打开**：双击桌面「Chalk」，浏览器里就是学习页（服务开了就一直开着）。
+- **打开**：双击桌面「Chalk」，浏览器里就是学习页（服务开了就一直开着）。双击不会弹黑框——快捷方式走的是隐藏启动器 `chalk.vbs`，不是直接跑 node。
 - **学**：首页写一句想学的东西，按回车。AI 边讲边画图；有先后的事分几页，点「下一步」翻。
 - **追问**：哪段没看懂，用鼠标选中它，点「问 AI」，问答挂在旁边。
 - **复述**：鼠标移到回答上，点右上角的复述图标，用自己的话讲一遍。
@@ -160,6 +160,7 @@ node tools/probe.mjs --json              # 机器可读
 
 | 现象 | 处理 |
 |---|---|
+| 双击图标弹黑框 | `chalk.vbs` 没生效（少数系统禁用了 wscript）。重跑 `install.ps1`，不行时它会自动退回直接跑 node |
 | 页面打不开 | 看 `%USERPROFILE%\.chalk\server.log`；端口被占就设 `CHALK_PORT` |
 | 说「找不到回答问题的命令行工具」 | DeepSeek Harness 不在默认位置时，在 `backend.json` 里写 `dshExe`、`dshBin` |
 | 说「AI 那边还没登录」 | 在 DeepSeek Harness 里登录；或检查 `~/.dsh/profiles/headless/cordis.patch.yml` 里那三行 |

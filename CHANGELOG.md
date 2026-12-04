@@ -3,6 +3,7 @@
 ## 未发布
 
 - 双击桌面图标不再弹黑框：快捷方式改成 `wscript` + 隐藏启动器 `chalk.vbs`（窗口样式 0），登录自启同样走它。
+- 修启动器「下标越界」：VBScript 的 `And` 不短路，不带参数时 `WScript.Arguments(0)` 会抛运行时错误 9。改成先取参数再判断，并在生成的文件里留了注释。
 - 服务加 `uncaughtException` / `unhandledRejection` 兜底：之前一个请求出错能把整个服务带走，而且什么都不留。
 - 新增 `uninstall.ps1`：反向清掉 install 动过的每一处（服务、skill 目录、两个 skill、两个快捷方式、headless profile 里加的行、会话日志），清完自验；默认保留学习记录，`-DeleteData` 才连记录一起删，`-Dry` 只预演。
 

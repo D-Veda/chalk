@@ -128,13 +128,16 @@ if ($Claude) {
 $launcher = Join-Path $Destination 'chalk.vbs'
 $vbs = @"
 ' Chalk 启动器：由 install.ps1 生成。作用是隐藏窗口地调用 node，避免弹黑框。
-Dim sh, node, script, q
+' 注意：VBScript 的 And 不短路，别把 WScript.Arguments(0) 直接写进条件里——不带参数时会「下标越界」。
+Dim sh, node, script, q, mode
 Set sh = CreateObject("WScript.Shell")
 node = "$Node"
 script = "$serve"
 q = Chr(34)
+mode = ""
+If WScript.Arguments.Count > 0 Then mode = LCase(WScript.Arguments(0))
 ' 带参数 run 时不打开页面，只保证服务在跑（登录自启用这个）
-If WScript.Arguments.Count > 0 And LCase(WScript.Arguments(0)) = "run" Then
+If mode = "run" Then
   sh.Run q & node & q & " " & q & script & q & " run", 0, False
 Else
   sh.Run q & node & q & " " & q & script & q, 0, False

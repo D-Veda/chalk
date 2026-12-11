@@ -5,6 +5,7 @@
 //   node serve.mjs stop       关掉服务
 //   node serve.mjs run        在前台运行（看日志、调试用）
 //   node serve.mjs sweep [天]  清掉 Chalk 留下的 headless 会话日志（默认 7 天前，加 --dry 只列不删）
+//   node serve.mjs pdf <项目> <文件.pdf>  把 PDF 放进项目并转成文字
 // 每个学习项目在数据目录下的 <项目>/ 里：topic.json 是项目本身，data/qa/ 是问答（一问一个 JSON 文件），
 // files/ 是页面上的 AI 存下的资料。
 // 页面里提问，走这台电脑上 Claude Code 的登录（claude -p），花的是它的额度。
@@ -20,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
-import { spawn, execFile } from 'node:child_process';
+import { spawn, execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { HERE, SLUG, embed, escapeHtml, renderTopic, codeRev, listTopics, listModels } from './render.mjs';
 
@@ -71,12 +72,6 @@ process.on('unhandledRejection', (e) => {
 });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const cmd = process.argv[2] ?? '';
-if (cmd === 'run') serve();
-else if (cmd === 'stop') await stop();
-else if (cmd === 'sweep') await sweep(process.argv[3], process.argv.includes('--dry'));
-else await open(cmd);
-
 // ---------- 命令 ----------
 async function status() {
   try {
@@ -184,6 +179,40 @@ async function sweep(daysArg, dry) {
   console.log((dry ? '会删 ' : '删了 ') + n + ' 个会话目录，约 ' + (freed / 1048576).toFixed(1) + ' MB（' + days + ' 天前的）');
 }
 
+
+// 把一份 PDF 放进项目里，并立刻转成文字
+async function addPdf(slug, file) {
+  if (!slug || !file) {
+    console.error('用法：node serve.mjs pdf <项目 slug> <文件.pdf>');
+    process.exit(2);
+  }
+  const dir = path.join(ROOT, String(slug));
+  if (!SLUG.test(String(slug)) || !fs.existsSync(path.join(dir, 'topic.json'))) {
+    console.error(`没有这个项目：${dir}`);
+    process.exit(2);
+  }
+  if (!fs.existsSync(file)) {
+    console.error(`没有这个文件：${file}`);
+    process.exit(2);
+  }
+  fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
+  const name = path.basename(file);
+  const dst = path.join(dir, 'files', name);
+  if (path.resolve(file) !== path.resolve(dst)) fs.copyFileSync(file, dst);
+  console.log(`已放进项目：files/${name}`);
+  const r = await ensurePdfText(dir);
+  const mine = r.find((x) => x.name === name);
+  if (!mine || !mine.ok) {
+    const why = !mine ? '没有结果' : (mine.error === 'no_python' ? '这台机器没找到 python（装 python 后 pip install --user pypdf）'
+      : mine.error === 'no_tool' ? '缺少 tools/pdf2text.py'
+      : mine.error || '未知');
+    console.error(`没转成：${why}`);
+    process.exit(1);
+  }
+  if (mine.scanned) console.error(`这份是扫描件：${mine.pages} 页里一个字都没抽到，需要先 OCR 再放回来`);
+  else console.log(`转好了：files/${name}.md（${mine.converted}/${mine.pages} 页，${mine.chars} 字）`);
+}
+
 // ---------- 服务 ----------
 function serve() {
   const server = http.createServer((req, res) => {
@@ -205,7 +234,8 @@ async function handle(req, res) {
   if (!ALLOWED_HOSTS.includes(req.headers.host)) return json(res, 403, { error: 'host' });
   if (req.method !== 'GET') {
     if (!ALLOWED_HOSTS.some((h) => req.headers.origin === 'http://' + h)) return json(res, 403, { error: 'origin' });
-    if (req.method !== 'DELETE' && !String(req.headers['content-type'] ?? '').startsWith('application/json')) return json(res, 415, { error: 'type' });
+    const ctype = String(req.headers['content-type'] ?? '');
+    if (req.method !== 'DELETE' && !ctype.startsWith('application/json') && !ctype.startsWith('application/pdf') && !ctype.startsWith('application/octet-stream')) return json(res, 415, { error: 'type' });
   }
   const url = new URL(req.url, BASE);
   if (url.pathname === '/__vl') return json(res, 200, { app: APP, pid: process.pid, code: CODE });
@@ -290,6 +320,17 @@ async function handle(req, res) {
       writeJson(path.join(data, col, id + '.json'), body);
       return json(res, 200, { id });
     }
+    case 'POST upload': {
+      const name = path.basename(String(p.get('name') || ''));
+      if (!/\.pdf$/i.test(name)) return json(res, 400, { error: 'name' });
+      const buf = await readRaw(req, res, 80 * 1024 * 1024);
+      if (!buf) return;
+      fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'files', name), buf);
+      const conv = await ensurePdfText(dir).catch(() => []);
+      const mine = conv.find((x) => x.name === name) || {};
+      return json(res, 200, { ok: !!mine.ok, name, pages: mine.pages, chars: mine.chars, scanned: !!mine.scanned, error: mine.error });
+    }
     case 'POST ask':
       return ask(req, res, dir);
     case 'GET files':
@@ -349,6 +390,91 @@ const homeData = () => ({ topics: listTopics(ROOT), models: listModels(ROOT), re
 // course：打开的是哪门课的页（没有就是首页）
 function homePage(course) {
   return fs.readFileSync(path.join(HERE, 'home.html'), 'utf8').replace('__HOME_JSON__', () => embed({ ...homeData(), ...(course ? { course } : {}) }));
+}
+
+
+// ---------- PDF：转成文本再给导师读 ----------
+// 模型读不了 PDF 的二进制。这里用 tools/pdf2text.py（pypdf）把文字层抽成 <文件>.pdf.md，
+// 抓在 files/ 里；导师拿到的材料清单里会写清楚有哪些转好的资料。
+const PDF_TOOL_NAME = 'pdf2text.py';
+const PDF_MAX_PAGES = Number(process.env.CHALK_PDF_PAGES || 150);
+const CONVERTING = new Set();
+
+function pdfToolPath() {
+  const a = path.join(HERE, 'tools', PDF_TOOL_NAME);          // 装好以后：skill 目录里
+  const b = path.join(HERE, '..', 'tools', PDF_TOOL_NAME);    // 在仓库里直接跑 app/serve.mjs
+  return fs.existsSync(a) ? a : (fs.existsSync(b) ? b : '');
+}
+function findPython() {
+  for (const c of [process.env.CHALK_PYTHON, 'python', 'python3', 'py']) {
+    if (!c) continue;
+    try {
+      const r = spawnSync(c, ['-c', 'import sys'], { windowsHide: true, timeout: 8000 });
+      if (r.status === 0) return c;
+    } catch { /* 换下一个 */ }
+  }
+  return '';
+}
+function runPdfTool(py, tool, src, dst) {
+  return new Promise((resolve) => {
+    execFile(py, [tool, src, dst, String(PDF_MAX_PAGES)], { windowsHide: true, timeout: 600000, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+      const line = String(stdout || '').trim().split('\n').filter(Boolean).pop() || '';
+      try { resolve(JSON.parse(line)); }
+      catch { resolve({ ok: false, error: err ? String(err.message).slice(0, 200) : (String(stderr).slice(0, 200) || 'bad_output') }); }
+    });
+  });
+}
+// 把 files/ 下所有 PDF 转成 <名字>.pdf.md（按修改时间缓存，改过才重转）
+async function ensurePdfText(dir) {
+  const files = listFiles(dir).filter((f) => /\.pdf$/i.test(f.name));
+  const out = [];
+  if (!files.length) return out;
+  const tool = pdfToolPath();
+  const py = tool ? findPython() : '';
+  for (const f of files) {
+    const src = path.join(dir, 'files', f.name);
+    const dst = src + '.md';
+    let stale = true;
+    try { stale = !(fs.existsSync(dst) && fs.statSync(dst).mtimeMs >= f.mtime); } catch { stale = true; }
+    if (!stale) { out.push({ name: f.name, ok: true, cached: true }); continue; }
+    if (!tool) { out.push({ name: f.name, ok: false, error: 'no_tool' }); continue; }
+    if (!py) { out.push({ name: f.name, ok: false, error: 'no_python' }); continue; }
+    if (CONVERTING.has(dst)) { out.push({ name: f.name, ok: false, error: 'converting' }); continue; }
+    CONVERTING.add(dst);
+    try {
+      const r = await runPdfTool(py, tool, src, dst);
+      out.push({ name: f.name, ...r });
+      if (r.ok) console.log(new Date().toISOString(), 'PDF 转好：', f.name, r.pages + ' 页', r.chars + ' 字');
+      else console.error(new Date().toISOString(), 'PDF 转失败：', f.name, r.error || '', r.hint || '');
+    } finally { CONVERTING.delete(dst); }
+  }
+  return out;
+}
+
+// 给导师的材料清单：这个项目里有什么可读的东西
+function materialsPrompt(dir, conv) {
+  const files = listFiles(dir).slice(0, 30);
+  const lines = [];
+  const done = new Map((conv || []).map((c) => [c.name, c]));
+  for (const f of files) {
+    if (/\.pdf$/i.test(f.name)) {
+      const c = done.get(f.name);
+      if (c && c.ok) {
+        const note = c.cached ? '' : '（刚转好）';
+        lines.push(`- files/${f.name}.md ← 由 PDF 转来的文字，${c.pages || '?'} 页${note}；找东西先 grep 关键词`);
+      } else if (c && c.error === 'no_python') {
+        lines.push(`- files/${f.name}（PDF，没转成：这台机器没找到 python）`);
+      } else if (c && c.error === 'no_tool') {
+        lines.push(`- files/${f.name}（PDF，没转成：缺 tools/pdf2text.py）`);
+      } else {
+        lines.push(`- files/${f.name}（PDF，还没转成文字，先别读）`);
+      }
+    } else if (/\.(md|txt|csv|json|log)$/i.test(f.name)) {
+      lines.push(`- files/${f.name}（${Math.max(1, Math.round(f.size / 1024))} KB）`);
+    }
+  }
+  if (!lines.length) return '';
+  return '【这个项目里的资料】别通读，用 grep 找关键词再读那一段\n' + lines.join('\n');
 }
 
 // ---------- 概念图 ----------
@@ -723,6 +849,8 @@ async function ask(req, res, dir) {
   }
   const useTools = body.tools !== false;
   if (useTools) fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
+  // 有 PDF 就先转成文字（按修改时间缓存），导师才读得到
+  const conv = useTools ? await ensurePdfText(dir).catch(() => []) : [];
 
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
   const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
@@ -730,6 +858,7 @@ async function ask(req, res, dir) {
     prompt: flatten(turns),
     cwd: dir,
     tools: useTools ? 'learn' : 'none',
+    materials: conv,
     onDelta: (d) => send({ delta: d }),
     // 它去查资料了：告诉页面在查什么；之前说的话作废，回答以查完之后的为准
     onStatus: (s) => send({ status: s, reset: true }),
@@ -898,7 +1027,7 @@ function cutOff(text) {
   return opened && (depth > 0 || inStr);
 }
 
-function dshOnce({ prompt, cwd, tools, extra = '', state, onDelta = () => {}, onStatus = () => {} }) {
+function dshOnce({ prompt, cwd, tools, materials = [], extra = '', state, onDelta = () => {}, onStatus = () => {} }) {
   const mode = tools === 'none' ? 'read-only' : 'workspace-write';
   const args = [DSH_BIN, 'headless', '--json', '--approval-policy', 'never', '--permission-mode', mode, '-'];
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
@@ -918,7 +1047,8 @@ function dshOnce({ prompt, cwd, tools, extra = '', state, onDelta = () => {}, on
   child.on('error', (e) => finish({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text }));
   child.stdin.on('error', () => {});
   const budget = tools === 'research' ? DSH_BUDGET_RESEARCH : tools === 'none' ? '' : DSH_BUDGET_LEARN;
-  child.stdin.end(SYSTEM + DSH_ADAPTER + budget + extra + '\n\n' + prompt);
+  const mats = tools === 'none' ? '' : materialsPrompt(cwd, materials);
+  child.stdin.end(SYSTEM + DSH_ADAPTER + budget + (mats ? '\n\n' + mats : '') + extra + '\n\n' + prompt);
   child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-4000); });
   let step = 0;
   readline.createInterface({ input: child.stdout }).on('line', (line) => {
@@ -1032,6 +1162,18 @@ function readBody(req, res) {
   });
 }
 
+function readRaw(req, res, max) {
+  return new Promise((resolve) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > max) { json(res, 413, { error: 'too_large' }); req.destroy(); resolve(undefined); } else chunks.push(c);
+    });
+    req.on('end', () => { if (size <= max) resolve(Buffer.concat(chunks)); });
+  });
+}
+
 function json(res, code, v) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(JSON.stringify(v));
@@ -1041,3 +1183,12 @@ function html(res, body) {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(body);
 }
+
+// 命令分发放到文件末尾：常量都初始化完了再跑（否则 pdf 命令会撞上 TDZ）
+const cmd = process.argv[2] ?? '';
+if (cmd === 'run') serve();
+else if (cmd === 'stop') await stop();
+else if (cmd === 'sweep') await sweep(process.argv[3], process.argv.includes('--dry'));
+else if (cmd === 'pdf') await addPdf(process.argv[3], process.argv[4]);
+else await open(cmd);
+

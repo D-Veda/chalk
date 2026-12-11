@@ -180,6 +180,9 @@ button.trail-i:hover { color: var(--accent); }
 /* 输入框：一个圆角的整体，右下角嵌一个圆按钮。没写字时按钮是灰的；正在回答时换成「停止」 */
 .ask-row { display: flex; gap: 8px; align-items: flex-end; border: 1px solid var(--rule); border-radius: 16px; background: var(--paper); padding: 6px 6px 6px 14px; transition: border-color .15s, box-shadow .15s; }
 .ask-row:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--rule)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); background: var(--sheet); }
+.attach { flex: none; align-self: center; display: grid; place-items: center; width: 30px; height: 30px; margin-right: 2px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
+.attach:hover { background: var(--paper); color: var(--ink); }
+.attach.busy { opacity: .45; pointer-events: none; }
 #ask-input { flex: 1; min-width: 0; resize: none; border: 0; background: none; padding: 6px 0; line-height: 1.55; font-size: 15px; max-height: 160px; }
 #ask-input:focus { outline: none; }
 .send { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; padding: 0; background: var(--accent); color: var(--accent-ink); cursor: pointer; transition: background .15s, transform .1s; }
@@ -564,6 +567,8 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     <form class="composer" id="ask-form">
       <div class="grid"><div class="composer-in">
         <div class="ask-row">
+          <button type="button" class="attach" id="btn-pdf" title="加一份 PDF 当资料（会转成文字再读）" aria-label="加资料"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M8.5 12.5V7a3.5 3.5 0 1 1 7 0v7.5a5 5 0 0 1-10 0V8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+          <input type="file" id="pdf-input" accept="application/pdf,.pdf" hidden>
           <label class="sr" for="ask-input">你的问题</label>
           <textarea id="ask-input" rows="1" placeholder="想到什么就问"></textarea>
           <button type="button" class="send stop" id="btn-stop" title="停止回答" aria-label="停止回答" hidden><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg></button>
@@ -2160,6 +2165,34 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     if (!e.target.classList.contains('card-input')) return;
     S.inputs[e.target.dataset.t] = e.target.value;
     fit(e.target, 120);
+  });
+  // 加一份 PDF：上传后由服务转成文字，之后的提问就能读到它
+  $('btn-pdf').addEventListener('click', () => $('pdf-input').click());
+  $('pdf-input').addEventListener('change', async () => {
+    const file = $('pdf-input').files && $('pdf-input').files[0];
+    $('pdf-input').value = '';
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name)) { toast('只支持 PDF'); return; }
+    const btn = $('btn-pdf');
+    btn.classList.add('busy');
+    toast('正在上传 ' + file.name + '…');
+    try {
+      const r = await fetch('/' + encodeURIComponent(TOPIC.slug) + '/api/upload?name=' + encodeURIComponent(file.name), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/pdf' },
+        body: file,
+      });
+      const j = await r.json();
+      if (!j.ok) {
+        toast(j.scanned ? '这份 PDF 是扫描件，没有文字层，得先 OCR 才能读' : ('没转成：' + (j.error || '未知')));
+        return;
+      }
+      toast('转好了：' + (j.pages || '?') + ' 页，' + (j.chars || 0) + ' 字，可以直接问它了');
+    } catch {
+      toast('上传失败，再试一次');
+    } finally {
+      btn.classList.remove('busy');
+    }
   });
   $('ask-form').addEventListener('submit', (e) => { e.preventDefault(); ask($('ask-input').value); });
   $('ask-input').addEventListener('keydown', (e) => {

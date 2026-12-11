@@ -19,6 +19,7 @@ param(
   [switch]$SkipCopilot,
   [switch]$Claude,
   [switch]$AutoStart,
+  [switch]$Pdf,
   [switch]$NoShortcut,
   [switch]$NoOpen
 )
@@ -54,6 +55,10 @@ Get-ChildItem -LiteralPath $appDir -Force | ForEach-Object {
 Copy-Item (Join-Path $Source 'skills\dsh\SKILL.md') (Join-Path $Destination 'SKILL.md') -Force
 Copy-Item (Join-Path $Source 'LICENSE') (Join-Path $Destination 'LICENSE') -Force -ErrorAction SilentlyContinue
 # 学习路线之类的参考资料也跟着走，SKILL.md 里按 $VL\references\ 找
+$toolsSrc = Join-Path $Source 'tools'
+if (Test-Path $toolsSrc) {
+  Copy-Item $toolsSrc (Join-Path $Destination 'tools') -Recurse -Force
+}
 $refSrc = Join-Path $Source 'references'
 if (Test-Path $refSrc) {
   Copy-Item $refSrc (Join-Path $Destination 'references') -Recurse -Force
@@ -151,6 +156,20 @@ try {
 }
 $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
 $viaVbs = (Test-Path $launcher) -and (Test-Path $wscript)
+
+
+# ---------- PDF：装 pypdf（可选） ----------
+if ($Pdf) {
+  $py = (Get-Command python -ErrorAction SilentlyContinue).Source
+  if (-not $py) {
+    Say '没找到 python。PDF 需要 Python 3 + pypdf；装好 python 后重跑 -Pdf，或者他自己运行：python -m pip install --user pypdf'
+  } else {
+    Say '装 pypdf（PDF 转文字用）……'
+    & $py -m pip install --user --disable-pip-version-check pypdf 2>&1 | Select-Object -Last 3 | ForEach-Object { Say "  $_" }
+    $v = & $py -c "import pypdf;print(pypdf.__version__)" 2>&1
+    if ($LASTEXITCODE -eq 0) { Say "  pypdf $v 就绪" } else { Say '  pypdf 没装成，PDF 暂时读不了（其他功能不受影响）' }
+  }
+}
 
 # ---------- 桌面快捷方式 ----------
 if (-not $NoShortcut) {

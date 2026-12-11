@@ -77,6 +77,19 @@ Start-Process ("http://127.0.0.1:4178/" + $r.slug + "/?ask=" + [uri]::EscapeData
 - 节点来自每个回答的 `terms`。旧回答没有这个字段，图会是空的，正常。
 - 他问「我学过什么 / 哪些还没复习」时，先开这个页，别凭印象说。
 
+## 他要把一份 PDF 加进来
+
+页面输入框左边有回形针，他自己点最省事。他要你帮忙加，用命令行（`$VL` 是 skill 目录）：
+
+```powershell
+node "$VL\serve.mjs" pdf <项目 slug> "D:\资料\xxx.pdf"
+```
+
+- 转好的文字在项目 `files/<名字>.pdf.md`，按页分；之后的回答会自动带上「这个项目里的资料」清单。
+- 报 `no_python`：让他跑 `python -m pip install --user pypdf`。
+- 报「扫描件」：这份 PDF 没有文字层，得先 OCR 再放回来；别告诉他能读。
+- 只转前 150 页；整本书要读，把 `CHALK_PDF_PAGES` 调大或拆开。
+
 ## 学习者画像
 
 `%USERPROFILE%\.chalk\profile.json` 里的 `learner` 决定「怎么给他讲」，每个项目都带着它。

@@ -1,5 +1,11 @@
 # 更新记录
 
+## 未发布
+
+- 能读 PDF：输入框左边加了回形针，选一份 PDF 就上传并转成文字（`files/<名字>.pdf.md`），之后的提问会带着「这个项目里的资料」清单，导师先 grep 关键词再读那一段。
+- 新增 `tools/pdf2text.py`（Python 3 + pypdf）：按页提取，`## 第 N 页` 分页；扫描件明确报「没有文字层，需要 OCR」；默认前 150 页。
+- 新增 `POST /<项目>/api/upload`（application/pdf，上限 80MB）和 `node serve.mjs pdf <项目> <文件>`。
+
 ## 0.0.4 — 2026-12-05
 
 - 双击桌面图标不再弹黑框：快捷方式改成 `wscript` + 隐藏启动器 `chalk.vbs`（窗口样式 0），登录自启同样走它。
